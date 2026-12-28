@@ -27,6 +27,9 @@ pub struct Icon {
     pub hidden: bool,
     callback: u32,
     version: u32,
+    /// The process whose window owns the icon, and the program's path in small letters when it can be told.
+    pub pid: u32,
+    pub exe: String,
 }
 
 impl Icon {
@@ -60,6 +63,16 @@ fn pin_key(r: &Request, by_guid: bool) -> String {
     let mut name = [0u16; 256];
     let len = unsafe { GetClassNameW(h, &mut name) };
     format!("class:{}:{}", String::from_utf16_lossy(&name[..len as usize]), r.uid)
+}
+
+/// The process behind the window that owns an icon, and its program's path in small letters.
+fn owner(h: isize) -> (u32, String) {
+    if h == 0 {
+        return (0, String::new());
+    }
+    let pid = crate::wins::pid(hwnd(h));
+    let exe = (pid != 0).then(|| crate::util::process_path(pid)).flatten().map(|p| p.to_lowercase()).unwrap_or_default();
+    (pid, exe)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -174,6 +187,9 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             // A program that names its icon by GUID may leave its window out of later requests.
             // Keep the one we know, or the icon is taken for dead and removed.
             if r.hwnd != 0 {
+                if o.hwnd != r.hwnd || o.pid == 0 {
+                    (o.pid, o.exe) = owner(r.hwnd);
+                }
                 (o.hwnd, o.uid) = (r.hwnd, r.uid);
             }
             if r.flags & NIF_MESSAGE.0 != 0 {

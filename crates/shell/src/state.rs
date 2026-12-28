@@ -353,6 +353,50 @@ pub struct Shot {
     pub away: bool,
 }
 
+/// How long a mark on a tray icon stays when nothing comes of it.
+pub const TRAY_ALERT_TTL: Duration = Duration::from_secs(30 * 60);
+/// How long a new mark blinks before it stays on.
+pub const TRAY_BLINK: Duration = Duration::from_secs(12);
+/// How long the mark is on, then off, while it blinks.
+pub const TRAY_BLINK_STEP: Duration = Duration::from_millis(450);
+
+/// Something new from a program that keeps a tray icon: who it is, and since when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrayAlert {
+    /// The process that told us, 0 when only the program is known.
+    pub pid: u32,
+    /// The program's path in small letters, empty when it could not be told.
+    pub exe: String,
+    /// When the latest news came.
+    pub since: Instant,
+}
+impl TrayAlert {
+    /// Does this alert speak for a program with that process or path?
+    fn is(&self, pid: u32, exe: &str) -> bool {
+        let exe = exe.trim();
+        same_program(&self.exe, exe) || (self.pid != 0 && self.pid == pid && (self.exe.is_empty() || exe.is_empty()))
+    }
+    /// Does this alert speak for that tray icon?
+    fn matches(&self, i: &os::tray::Icon) -> bool {
+        same_program(&self.exe, &i.exe) || (self.pid != 0 && i.pid != 0 && self.pid == i.pid && (self.exe.is_empty() || i.exe.is_empty()))
+    }
+    /// Does it still count?
+    pub fn alive(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.since) < TRAY_ALERT_TTL
+    }
+    /// Is the mark shown at this moment? It blinks for a while, then stays on until it goes.
+    pub fn lit(&self, now: Instant) -> bool {
+        let age = now.saturating_duration_since(self.since);
+        age >= TRAY_BLINK || (age.as_millis() / TRAY_BLINK_STEP.as_millis()) % 2 == 0
+    }
+}
+
+/// Whether two paths name the same program: the same file, or the same name in different places.
+pub(crate) fn same_program(a: &str, b: &str) -> bool {
+    let (a, b) = (a.trim().to_lowercase(), b.trim().to_lowercase());
+    !a.is_empty() && !b.is_empty() && (a == b || a.rsplit(['\\', '/']).next() == b.rsplit(['\\', '/']).next())
+}
+
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
@@ -429,6 +473,8 @@ pub struct State {
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
+    /// Tray icons of programs that have something new for the user.
+    pub tray_alerts: Vec<TrayAlert>,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -523,6 +569,7 @@ impl State {
             shot: None,
             volume_until: None,
             tray: vec![],
+            tray_alerts: vec![],
             weather: None,
             towns: vec![],
             events: vec![],
@@ -626,6 +673,59 @@ impl State {
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
+    }
+    /// The program a notification comes from, as a path in small letters where it can be told.
+    pub fn note_exe(&self, n: &os::notify::Note) -> String {
+        let id = self.sender(n);
+        if let Some(a) = self.app(&id) {
+            if !a.target.is_empty() {
+                return a.target.to_lowercase();
+            }
+        }
+        let raw = n.aumid.trim().to_lowercase();
+        if raw.ends_with(".exe") || raw.contains('\\') { raw } else { String::new() }
+    }
+    /// The alert on a tray icon at that place in the list, if its program has something new.
+    pub fn tray_alert(&self, i: usize) -> Option<&TrayAlert> {
+        let icon = self.tray.get(i)?;
+        let now = Instant::now();
+        self.tray_alerts.iter().find(|a| a.alive(now) && a.matches(icon))
+    }
+    /// Mark the tray icons of a program as having something new. True if there was one to mark.
+    pub fn alert_tray(&mut self, pid: u32, exe: &str, now: Instant) -> bool {
+        let exe = exe.trim().to_lowercase();
+        if (pid == 0 && exe.is_empty()) || !self.tray.iter().any(|i| (pid != 0 && i.pid == pid) || same_program(&exe, &i.exe)) {
+            return false;
+        }
+        if let Some(a) = self.tray_alerts.iter_mut().find(|a| a.is(pid, &exe)) {
+            a.since = now;
+            return true;
+        }
+        self.tray_alerts.push(TrayAlert { pid, exe, since: now });
+        true
+    }
+    /// Forget the marks of a program. True if any went.
+    pub fn quiet_tray(&mut self, pid: u32, exe: &str) -> bool {
+        let before = self.tray_alerts.len();
+        let exe = exe.trim().to_lowercase();
+        self.tray_alerts.retain(|a| !a.is(pid, &exe));
+        self.tray_alerts.len() != before
+    }
+    /// When the marks next change by themselves: a blink, or one going out.
+    pub fn tray_alerts_next(&self, now: Instant) -> Option<Duration> {
+        self.tray_alerts
+            .iter()
+            .filter(|a| a.alive(now))
+            .filter_map(|a| {
+                let age = now.saturating_duration_since(a.since);
+                if age < TRAY_BLINK {
+                    let step = TRAY_BLINK_STEP.as_millis() as u64;
+                    Some(Duration::from_millis((step - age.as_millis() as u64 % step).max(1)))
+                } else {
+                    Some(TRAY_ALERT_TTL.saturating_sub(age))
+                }
+            })
+            .min()
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
@@ -788,5 +888,64 @@ mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+    }
+    fn tray_state() -> State {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let icon = |pid: u32, exe: &str| -> os::tray::Icon {
+            let mut i = os::tray::Icon::default();
+            i.pid = pid;
+            i.exe = exe.into();
+            i
+        };
+        st.tray = vec![icon(10, r"c:\apps\chat.exe"), icon(20, r"c:\apps\mail.exe")];
+        st
+    }
+    #[test]
+    fn a_tray_icon_tells_when_its_program_has_something_new() {
+        let mut st = tray_state();
+        let t0 = Instant::now();
+        assert!(!st.alert_tray(30, r"c:\apps\other.exe", t0), "no icon of that program");
+        assert!(!st.alert_tray(0, "", t0));
+        assert!(st.alert_tray(10, r"c:\apps\chat.exe", t0));
+        assert!(st.tray_alert(0).is_some() && st.tray_alert(1).is_none());
+        // The same program is found by its path, or by its name in another place.
+        assert!(st.alert_tray(0, r"d:\somewhere\Chat.exe", t0 + Duration::from_millis(500)));
+        assert!(st.tray_alert(0).is_some() && st.tray_alert(1).is_none());
+        assert_eq!(st.tray_alerts.len(), 1);
+        assert!(st.alert_tray(0, r"c:\apps\mail.exe", t0));
+        assert!(st.tray_alert(1).is_some());
+        // The user has seen it: the mark goes, by process or by program.
+        assert!(st.quiet_tray(10, ""));
+        assert!(st.tray_alert(0).is_none() && st.tray_alert(1).is_some());
+        assert!(st.quiet_tray(0, r"c:\apps\mail.exe"));
+        assert!(st.tray_alert(1).is_none());
+        assert!(!st.quiet_tray(20, r"c:\apps\mail.exe"));
+    }
+    #[test]
+    fn a_new_mark_blinks_then_stays_and_fades() {
+        let mut st = tray_state();
+        let t0 = Instant::now();
+        assert!(st.alert_tray(10, r"c:\apps\chat.exe", t0));
+        let a = st.tray_alert(0).unwrap();
+        assert!(a.lit(t0) && !a.lit(t0 + Duration::from_millis(450)) && a.lit(t0 + Duration::from_millis(900)));
+        assert!(a.lit(t0 + TRAY_BLINK) && a.lit(t0 + TRAY_BLINK + Duration::from_millis(450)));
+        assert!(a.alive(t0 + TRAY_ALERT_TTL - Duration::from_millis(1)) && !a.alive(t0 + TRAY_ALERT_TTL));
+        assert_eq!(st.tray_alerts_next(t0), Some(Duration::from_millis(450)));
+        assert_eq!(st.tray_alerts_next(t0 + Duration::from_millis(400)), Some(Duration::from_millis(50)));
+        assert_eq!(st.tray_alerts_next(t0 + TRAY_BLINK), Some(TRAY_ALERT_TTL - TRAY_BLINK));
+        assert_eq!(st.tray_alerts_next(t0 + TRAY_ALERT_TTL), None);
+    }
+    #[test]
+    fn notifications_lead_to_the_program_that_sends_them() {
+        let mut st = tray_state();
+        st.apps = vec![os::apps::App { id: "WeChat".into(), name: "WeChat".into(), target: r"C:\Program Files\Tencent\Weixin\Weixin.exe".into(), ..Default::default() }];
+        let note = |aumid: &str| os::notify::Note { id: 1, app: String::new(), aumid: aumid.into(), title: String::new(), body: String::new(), at: 0, face: None, link: None };
+        assert_eq!(st.note_exe(&note("WeChat")), r"c:\program files\tencent\weixin\weixin.exe");
+        assert_eq!(st.note_exe(&note(r"C:\Apps\Foo.exe")), r"c:\apps\foo.exe");
+        assert_eq!(st.note_exe(&note("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")), "");
+        assert!(same_program(r"c:\apps\Chat.exe", r"C:\APPS\CHAT.EXE"));
+        assert!(same_program(r"c:\apps\chat.exe", r"d:\other\chat.exe"));
+        assert!(!same_program(r"c:\apps\chat.exe", r"c:\apps\mail.exe"));
+        assert!(!same_program("", "") && !same_program("", r"c:\apps\chat.exe"));
     }
 }

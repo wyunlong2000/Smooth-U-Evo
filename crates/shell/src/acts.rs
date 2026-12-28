@@ -258,9 +258,12 @@ impl App {
             Act::NoteDismiss(id) => self.dismiss(id),
             Act::NotesClear => {
                 self.to.notes(notify::Cmd::Clear);
-                self.st.notes.clear();
+                let gone = std::mem::take(&mut self.st.notes);
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
+                for n in &gone {
+                    self.retire_note(n);
+                }
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
@@ -521,7 +524,11 @@ impl App {
     fn dismiss(&mut self, id: u32) {
         if id != 0 {
             self.to.notes(notify::Cmd::Remove(id));
+            let gone = self.st.notes.iter().find(|n| n.id == id).cloned();
             self.st.notes.retain(|n| n.id != id);
+            if let Some(n) = &gone {
+                self.retire_note(n);
+            }
         }
         if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
             self.st.toast = None;
@@ -531,6 +538,10 @@ impl App {
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         // Keyboard users can have their pointer on an entirely different monitor.
         if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
+            // The user has seen what the icon had to tell.
+            if self.st.quiet_tray(t.pid, &t.exe) {
+                self.dirty |= topic::TRAY;
+            }
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
             let (x, y) = point(at.x, at.y);
             let ((left, top), (right, bottom)) = (point(at.from.x, at.from.y), point(at.from.right(), at.from.bottom()));

@@ -95,6 +95,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// A mark on a tray icon blinks, or goes out.
+    TrayAlert,
 }
 
 /// Captured before the panel takes focus. Never restore a recycled HWND.
@@ -757,6 +759,14 @@ impl App {
                 }
             }
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::TrayAlert => {
+                let now = Instant::now();
+                self.st.tray_alerts.retain(|a| a.alive(now));
+                self.dirty |= topic::TRAY;
+                if let Some(d) = self.st.tray_alerts_next(now) {
+                    self.after(Tick::TrayAlert, (d.as_millis() as u64).max(1));
+                }
+            }
         }
     }
 
@@ -874,11 +884,17 @@ impl App {
             return;
         }
         if code == FLASH {
-            if h != self.st.active && self.st.attention.insert(h) {
-                self.dirty |= topic::APPS;
-                if let Some(id) = self.st.owner.get(&h).cloned() {
-                    self.poke(&id, Poke::Hop(LEAP));
+            if h != self.st.active {
+                if self.st.attention.insert(h) {
+                    self.dirty |= topic::APPS;
+                    if let Some(id) = self.st.owner.get(&h).cloned() {
+                        self.poke(&id, Poke::Hop(LEAP));
+                    }
                 }
+                // The program's tray icon tells of the same thing, even when its window is hidden.
+                let pid = wins::pid(util::hwnd(h));
+                let exe = util::process_path(pid).unwrap_or_default();
+                self.mark_tray(pid, &exe);
             }
             return;
         }
@@ -962,8 +978,38 @@ impl App {
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
+            // The user has seen the program: its tray icon has nothing new to tell any more.
+            if !self.st.tray_alerts.is_empty() {
+                let pid = wins::pid(util::hwnd(h));
+                let exe = util::process_path(pid).unwrap_or_default();
+                if self.st.quiet_tray(pid, &exe) {
+                    self.dirty |= topic::TRAY;
+                }
+            }
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+    }
+
+    /// Say that something new came from a program, and keep its tray icon blinking.
+    fn mark_tray(&mut self, pid: u32, exe: &str) {
+        if self.st.alert_tray(pid, exe, Instant::now()) {
+            self.dirty |= topic::TRAY;
+            let now = Instant::now();
+            if let Some(d) = self.st.tray_alerts_next(now) {
+                self.at(Tick::TrayAlert, now + d);
+            }
+        }
+    }
+    /// The last notification of a program is gone, so its tray icon stops telling about it.
+    pub fn retire_note(&mut self, n: &notify::Note) {
+        let exe = self.st.note_exe(n);
+        if exe.is_empty() {
+            return;
+        }
+        let remaining = self.st.notes.iter().any(|m| same_program(&self.st.note_exe(m), &exe));
+        if !remaining && self.st.quiet_tray(0, &exe) {
+            self.dirty |= topic::TRAY;
+        }
     }
 
     fn update_art(&mut self) {
@@ -2038,13 +2084,25 @@ impl App {
             notify::Event::ActivationFailed => self.say("Chrome", tr("Could not open this notification. Try Windows Notification Center.")),
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
+                let before = std::mem::take(&mut self.st.notes);
                 self.st.notes = v;
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                for n in &fresh {
+                    // The program's tray icon tells of the news until the user looks.
+                    let exe = self.st.note_exe(n);
+                    if !exe.is_empty() {
+                        self.mark_tray(0, &exe);
+                    }
+                }
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
+                }
+                let gone: Vec<_> = before.into_iter().filter(|n| !self.st.notes.iter().any(|m| m.id == n.id)).collect();
+                for n in &gone {
+                    self.retire_note(n);
                 }
             }
         }
@@ -2171,6 +2229,10 @@ impl App {
                 if !self.st.cfg.alerts.muted.contains(&id) {
                     let app = self.st.app_name(&id);
                     self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
+                    let owner = self.st.tray.iter().find(|i| i.hwnd == hwnd).map(|i| (i.pid, i.exe.clone()));
+                    if let Some((owner_pid, owner_exe)) = owner {
+                        self.mark_tray(owner_pid, &owner_exe);
+                    }
                 }
             }
         }
