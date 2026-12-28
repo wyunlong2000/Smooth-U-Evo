@@ -8,7 +8,7 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Amount, Backdrop, Bitmap, Desktop, Gfx, GlassStyle, Layer};
+use smooth_compose::{Amount, Backdrop, Bitmap, Desktop, Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -163,6 +163,8 @@ pub struct Overlay {
     pictured: Instant,
     stirred: Instant,
     lens: Lens,
+    /// The full-width slab under the islands in dock style.
+    dock: Option<(Glass, Carrier)>,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
     pub bar: Vec<(Island, Surface)>,
@@ -242,6 +244,7 @@ impl Overlay {
             pictured: Instant::now(),
             stirred: Instant::now(),
             lens: Lens::new(gfx)?,
+            dock: None,
             strip: None,
             strip_at: None,
             bar: vec![],
@@ -334,6 +337,9 @@ impl Overlay {
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
+        if let Some((dock, _)) = &self.dock {
+            dock.style(&self.style, &st.pal)?;
+        }
         self.style.fade = Duration::ZERO;
         self.target = None;
         Ok(())
@@ -376,6 +382,40 @@ impl Overlay {
     pub fn forget_strip(&mut self) {
         self.strip = None;
         self.strip_at = None;
+    }
+
+    /// Fill the reserved band with one full-width slab in dock style.
+    fn place_dock(&mut self, st: &State, first: bool) -> Result<()> {
+        if !st.cfg.bar.dock {
+            if let Some((_, c)) = self.dock.take() {
+                self.bars.Children()?.Remove(&c.visual)?;
+            }
+            return Ok(());
+        }
+        let k = self.scale;
+        let h = (layout::STRIP * k).round();
+        let r = if st.cfg.bar.edge == Edge::Bottom { rect(0.0, self.m.h as f32 - h, self.m.w as f32, h) } else { rect(0.0, 0.0, self.m.w as f32, h) };
+        if self.dock.is_none() {
+            let glass = Glass::new(&self.gfx, (self.m.w as f32, self.m.h as f32))?;
+            glass.style(&self.style, &st.pal)?;
+            glass.show()?;
+            let c = Carrier::new(&self.gfx, &glass)?;
+            self.bars.Children()?.InsertAtBottom(&c.visual)?;
+            // The start menu expands from behind the dock, as it does from behind the islands.
+            if let Some(start) = [&self.pop, &self.sheet, &self.menu, &self.tip].into_iter().flatten().find(|s| s.what == What::Start) {
+                self.bars.Children()?.InsertAbove(&c.visual, &start.glass.root)?;
+            }
+            if first || !self.side.shows(Island::Apps) {
+                c.stow()?;
+            }
+            self.dock = Some((glass, c));
+        }
+        let shadow = st.cfg.bar.shadow;
+        if let Some((glass, _)) = &self.dock {
+            glass.move_to(Shape { rect: r, radius: 0.0 }, None)?;
+            glass.set_shadow((shadow.x as f32 * k).round(), (shadow.y as f32 * k).round(), shadow.opacity as f32 / 100.0)?;
+        }
+        Ok(())
     }
 
     /// Bring everything on this screen in line with the state.
@@ -443,6 +483,7 @@ impl Overlay {
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
+                    s.outline(&cx, &self.style)?;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
                         // Panels lie above the other islands.
@@ -485,6 +526,7 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
+        self.place_dock(st, first)?;
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
@@ -693,6 +735,11 @@ impl Overlay {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
+        if self.dock.is_some() && self.side.shows(Island::Apps) {
+            let h = (layout::STRIP * k).round();
+            let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h as f32 - h } else { 0.0 };
+            v.push((0, y as i32, self.m.w, (y + h) as i32, 0));
+        }
         for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
@@ -765,7 +812,7 @@ impl Overlay {
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
-        slots.into_iter().find_map(|s| {
+        if let Some(hit) = slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
             let below = || {
                 let What::Island(i) = f.what else { return None };
@@ -773,7 +820,19 @@ impl Overlay {
             };
             let (lx, ly) = f.local(x, y).or_else(below)?;
             Some((s, f.page.hit(lx, ly)))
-        })
+        }) {
+            return Some(hit);
+        }
+        // The dock slab is the bar even where no island lies.
+        if self.dock.is_some() && self.side.shows(Island::Apps) {
+            let top = if st.cfg.bar.edge == Edge::Bottom { self.ctx.h - layout::STRIP } else { 0.0 };
+            if y >= top && y < top + layout::STRIP {
+                if let Some((i, _)) = self.bar.iter().find(|(_, s)| matches!(s.what, What::Island(_))) {
+                    return Some((Slot::Bar(*i), None));
+                }
+            }
+        }
+        None
     }
     pub fn spot(&self, s: Slot, p: Place) -> Option<(&Spot, Rect)> {
         let f = self.surface(s)?;
@@ -838,6 +897,15 @@ impl Overlay {
                 longest = longest.max(after);
                 c.leave(Away { x: pull * 0.6, y: dy, scale: 0.72 }, motion.sink(), after, motion.popover())
             };
+        }
+        if let Some((_, c)) = &self.dock {
+            if let Some(on) = which(Island::Apps) {
+                let _ = if on {
+                    c.enter(Away { x: 0.0, y: dy, scale: 1.0 }, motion.emerge(1.0), Duration::ZERO, motion.content_out())
+                } else {
+                    c.leave(Away { x: 0.0, y: dy, scale: 1.0 }, motion.sink(), Duration::ZERO, motion.popover())
+                };
+            }
         }
         longest + motion.popover()
     }

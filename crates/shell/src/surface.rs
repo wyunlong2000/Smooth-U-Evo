@@ -1049,6 +1049,7 @@ impl Surface {
         if matches!(what, What::Island(Island::Apps) | What::Start) {
             glass.reach((ABOVE * cx.scale).round());
         }
+        glass.outline(cx.st.cfg.bar.dock && matches!(what, What::Island(_)))?;
         glass.style(style, cx.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
         let twin = cx.st.other.map(|_| Page::new(cx, &glass.other)).transpose()?;
@@ -1121,7 +1122,17 @@ impl Surface {
             self.glass.move_to(shape, spring)
         }
     }
+    /// Follow the dock style: an island keeps only its outline over the dock; anything else is glass.
+    pub fn outline(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
+        let on = cx.st.cfg.bar.dock && matches!(self.what, What::Island(_));
+        if self.glass.outlined() != on {
+            self.glass.outline(on)?;
+            self.glass.style(style, cx.pal)?;
+        }
+        Ok(())
+    }
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
+        self.glass.outline(cx.st.cfg.bar.dock && matches!(self.what, What::Island(_)))?;
         self.glass.style(style, cx.pal)?;
         for (p, _) in self.old.drain(..) {
             p.remove();

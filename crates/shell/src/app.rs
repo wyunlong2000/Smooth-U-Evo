@@ -2417,6 +2417,9 @@ impl App {
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.magnify_mode != now.bar.magnify_mode || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
         }
+        if was.bar.dock != now.bar.dock {
+            self.after(Tick::Restyle, 0);
+        }
         self.dirty = topic::ALL;
     }
 

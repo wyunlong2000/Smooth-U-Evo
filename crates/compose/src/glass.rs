@@ -168,9 +168,13 @@ pub struct Glass {
     flex: RefCell<Animated>,
     limber: Cell<f32>,
     tinted: Cell<Option<(Color, Color)>>,
+    /// Dock style: only an outline and a light tint, without backdrop or shadow.
+    outline: Cell<bool>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
+/// How much of the tint stays on a glass that is only an outline over the dock.
+const OUTLINE_TINT: f32 = 0.45;
 
 impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
@@ -250,6 +254,7 @@ impl Glass {
             flex: RefCell::new(Animated::new(0.0)),
             limber: Cell::new(1.0),
             tinted: Cell::new(None),
+            outline: Cell::new(false),
         })
     }
 
@@ -262,6 +267,19 @@ impl Glass {
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
         Ok(())
+    }
+    /// Dock style: the glass is only an outline and a light tint; no backdrop and no shadow.
+    pub fn outline(&self, on: bool) -> Result<()> {
+        if self.outline.replace(on) == on {
+            return Ok(());
+        }
+        if let Some((_, _, opacity)) = self.shadow_tuning.get() {
+            self.shadow.SetOpacity(if on { 0.0 } else { opacity.clamp(0.0, 1.0) })?;
+        }
+        Ok(())
+    }
+    pub fn outlined(&self) -> bool {
+        self.outline.get()
     }
     /// A formula in which `g` is the shape.
     fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
@@ -276,7 +294,7 @@ impl Glass {
         if self.shadow_tuning.get() != next {
             self.props.InsertScalar(h!("shadowX"), x)?;
             self.props.InsertScalar(h!("shadowY"), y)?;
-            self.shadow.SetOpacity(opacity.clamp(0.0, 1.0))?;
+            self.shadow.SetOpacity(if self.outline.get() { 0.0 } else { opacity.clamp(0.0, 1.0) })?;
             self.shadow_tuning.set(next);
         }
         Ok(())
@@ -286,69 +304,79 @@ impl Glass {
         let c = &self.gfx.compositor;
         self.clear()?;
         let old = self.bent.take();
-        self.unit.set(s.liquid.unwrap_or(0.0));
+        let outline = self.outline.get();
+        self.unit.set(if outline { 0.0 } else { s.liquid.unwrap_or(0.0) });
         self.limber.set(s.amount.flex);
-        if !matches!(s.backdrop, Backdrop::Desktop(_)) {
-            self.backdrop.SetIsVisible(true)?;
-        }
-        match &s.backdrop {
-            Backdrop::Live => {
-                if let Ok(behind) = c.CreateHostBackdropBrush() {
-                    // Raw blur washes colours out; put some life back.
-                    let saturated = || -> Result<()> {
-                        let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                        let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                        let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                        brush.SetSourceParameter(h!("behind"), &behind)?;
-                        self.backdrop.SetBrush(&brush)
-                    };
-                    // Older drivers may support host blur without supporting the colour effect.
-                    saturated().or_else(|_| self.backdrop.SetBrush(&behind))?;
-                } else {
-                    self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
-                }
-            }
-            Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
-            Backdrop::Desktop(d) => {
-                let unit = s.liquid.unwrap_or(1.0);
-                let patch = d.patch(c, lens::reach(unit, s.amount.bend), |e| self.expr(e))?;
-                let bent = Refraction::new(c, &self.props, patch, unit, s.amount)?;
-                let stack = self.backdrop.Parent()?.Children()?;
-                stack.InsertAbove(&bent.visual, &self.backdrop)?;
-                d.veil(&bent.visual, &self.backdrop)?;
-                self.bent.replace(Some(bent));
-            }
-            Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
-        }
-        self.part(if let Backdrop::Desktop(d) = &s.backdrop { Some(d) } else { None }, p.dark)?;
-        if let Some(old) = old {
-            if s.fade.is_zero() {
-                self.backdrop.Parent()?.Children()?.Remove(&old.visual)?;
-            } else {
-                fade(&old.visual, Some(1.0), 0.0, s.fade, Duration::ZERO)?;
-                self.before.replace(Some((old, Instant::now() + s.fade)));
-            }
-        }
-        if let Some(f) = &*self.frost.borrow() {
-            let live = matches!(s.backdrop, Backdrop::Live);
-            if live {
-                let src = CompositionEffectSourceParameter::Create(h!("below"))?;
-                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
-                brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
-                f.SetBrush(&brush)?;
-            }
-            f.SetIsVisible(live)?;
-        }
         // The wallpaper is drawn as if the sprite were the whole screen.
         let expr = |e: &HSTRING| self.expr(e);
-        if let Backdrop::Wallpaper(_) = s.backdrop {
-            self.backdrop.StopAnimation(h!("Offset"))?;
-            self.backdrop.StopAnimation(h!("Size"))?;
-            self.backdrop.SetOffset(Vector3::default())?;
-            self.backdrop.SetSize(self.rim.Size()?)?;
-        } else if !matches!(s.backdrop, Backdrop::Desktop(_)) {
-            self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-            self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+        if outline {
+            // Only the outline and a light tint over the dock: nothing behind the glass.
+            self.backdrop.SetIsVisible(false)?;
+            if let Some(old) = old {
+                self.backdrop.Parent()?.Children()?.Remove(&old.visual)?;
+            }
+            self.part(None, p.dark)?;
+        } else {
+            if !matches!(s.backdrop, Backdrop::Desktop(_)) {
+                self.backdrop.SetIsVisible(true)?;
+            }
+            match &s.backdrop {
+                Backdrop::Live => {
+                    if let Ok(behind) = c.CreateHostBackdropBrush() {
+                        // Raw blur washes colours out; put some life back.
+                        let saturated = || -> Result<()> {
+                            let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                            let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                            let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+                            brush.SetSourceParameter(h!("behind"), &behind)?;
+                            self.backdrop.SetBrush(&brush)
+                        };
+                        // Older drivers may support host blur without supporting the colour effect.
+                        saturated().or_else(|_| self.backdrop.SetBrush(&behind))?;
+                    } else {
+                        self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
+                    }
+                }
+                Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
+                Backdrop::Desktop(d) => {
+                    let unit = s.liquid.unwrap_or(1.0);
+                    let patch = d.patch(c, lens::reach(unit, s.amount.bend), |e| self.expr(e))?;
+                    let bent = Refraction::new(c, &self.props, patch, unit, s.amount)?;
+                    let stack = self.backdrop.Parent()?.Children()?;
+                    stack.InsertAbove(&bent.visual, &self.backdrop)?;
+                    d.veil(&bent.visual, &self.backdrop)?;
+                    self.bent.replace(Some(bent));
+                }
+                Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
+            }
+            self.part(if let Backdrop::Desktop(d) = &s.backdrop { Some(d) } else { None }, p.dark)?;
+            if let Some(old) = old {
+                if s.fade.is_zero() {
+                    self.backdrop.Parent()?.Children()?.Remove(&old.visual)?;
+                } else {
+                    fade(&old.visual, Some(1.0), 0.0, s.fade, Duration::ZERO)?;
+                    self.before.replace(Some((old, Instant::now() + s.fade)));
+                }
+            }
+            if let Some(f) = &*self.frost.borrow() {
+                let live = matches!(s.backdrop, Backdrop::Live);
+                if live {
+                    let src = CompositionEffectSourceParameter::Create(h!("below"))?;
+                    let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
+                    brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
+                    f.SetBrush(&brush)?;
+                }
+                f.SetIsVisible(live)?;
+            }
+            if let Backdrop::Wallpaper(_) = s.backdrop {
+                self.backdrop.StopAnimation(h!("Offset"))?;
+                self.backdrop.StopAnimation(h!("Size"))?;
+                self.backdrop.SetOffset(Vector3::default())?;
+                self.backdrop.SetSize(self.rim.Size()?)?;
+            } else if !matches!(s.backdrop, Backdrop::Desktop(_)) {
+                self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+                self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+            }
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
@@ -366,6 +394,7 @@ impl Glass {
             tint.ColorStops()?.Append(&stop)?;
         }
         self.tint.SetBrush(&tint)?;
+        self.tint.SetOpacity(if outline { OUTLINE_TINT } else { 1.0 })?;
 
         let rim = match s.liquid {
             Some(_) => self.light(p.rim, &LIGHT, 1.0)?,

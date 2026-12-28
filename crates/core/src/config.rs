@@ -227,6 +227,8 @@ pub struct Bar {
     pub hide_delay_ms: u16,
     /// Only while the bar never hides.
     pub reserve_space: bool,
+    /// Fill the reserved band with one full-width dock; the islands keep only their outline.
+    pub dock: bool,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -502,6 +504,7 @@ impl Default for Bar {
             hide: Hide::Never,
             hide_delay_ms: 400,
             reserve_space: true,
+            dock: false,
             icon_size: 26.0,
             magnify: true,
             magnify_mode: MagnifyMode::Single,
@@ -763,6 +766,15 @@ mod tests {
         assert!(saved.bar.magnify);
         assert_eq!(saved.bar.magnify_mode, MagnifyMode::Nearby);
         assert_eq!(Config::parse("[bar]\nmagnify_mode = \"single\"").bar.magnify_mode, MagnifyMode::Single);
+    }
+
+    #[test]
+    fn dock_is_off_by_default_and_remembers_the_choice() {
+        let mut c = Config::parse("[bar]\ndock = true");
+        assert!(c.bar.dock);
+        assert!(!Config::default().bar.dock);
+        c.bar.dock = false;
+        assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.dock);
     }
 
     #[test]
