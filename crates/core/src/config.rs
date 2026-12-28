@@ -26,6 +26,10 @@ choice!(
     Hide { Never, Covered, Always }
 );
 choice!(
+    /// Which icons grow while the pointer is over the apps: only the one under it, or those near it too.
+    MagnifyMode { Single, Nearby }
+);
+choice!(
     /// Which limit of an account stands for all of them.
     Number { Fullest, Session, Week }
 );
@@ -226,6 +230,7 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
+    pub magnify_mode: MagnifyMode,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
@@ -499,6 +504,7 @@ impl Default for Bar {
             reserve_space: true,
             icon_size: 26.0,
             magnify: true,
+            magnify_mode: MagnifyMode::Single,
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
@@ -746,6 +752,17 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn magnify_grows_only_the_pointed_icon_by_default_and_remembers_the_choice() {
+        let mut c = Config::parse("[bar]\nmagnify = true");
+        assert_eq!(c.bar.magnify_mode, MagnifyMode::Single);
+        c.bar.magnify_mode = MagnifyMode::Nearby;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert!(saved.bar.magnify);
+        assert_eq!(saved.bar.magnify_mode, MagnifyMode::Nearby);
+        assert_eq!(Config::parse("[bar]\nmagnify_mode = \"single\"").bar.magnify_mode, MagnifyMode::Single);
     }
 
     #[test]

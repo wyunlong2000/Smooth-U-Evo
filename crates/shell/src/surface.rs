@@ -9,7 +9,7 @@ use smooth_compose::parts::{glide, soft_edges, Blob, Caret, Frame, Glow, Lens, M
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Orb, Pane, Preview, Shape};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Edge, Island};
+use smooth_core::config::{Edge, Island, MagnifyMode};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Spring};
 use std::collections::{HashMap, HashSet};
@@ -338,6 +338,8 @@ pub struct Page {
     mixed: Option<Instant>,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
+    /// The icon under the pointer, while only that one grows.
+    grown: Option<String>,
     pub out: Out,
 }
 
@@ -373,6 +375,7 @@ impl Page {
             turned: false,
             mixed: None,
             held: None,
+            grown: None,
             out: Out::default(),
         })
     }
@@ -654,7 +657,11 @@ impl Page {
                     if fresh && s.magnify {
                         holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
+                            match cx.st.cfg.bar.magnify_mode {
+                                MagnifyMode::Nearby => cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?,
+                                MagnifyMode::Single if self.grown.as_deref() == Some(s.key.as_str()) => scale(holder, None, GROWTH, None, Duration::ZERO)?,
+                                MagnifyMode::Single => {}
+                            }
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -668,6 +675,10 @@ impl Page {
             }
             live.sprite = s.clone();
             self.sprites.insert(s.key.clone(), live);
+        }
+        let gone = self.grown.as_deref().is_some_and(|k| !self.sprites.contains_key(k));
+        if gone {
+            self.grown = None;
         }
         let out = cx.motion.popover();
         for (_, l) in old {
@@ -865,6 +876,19 @@ impl Page {
         }
         if let Some(b) = self.body.as_ref().filter(|_| !done[1]) {
             b.hover.hide(time)?;
+        }
+        let grown = if cx.st.cfg.bar.magnify && cx.st.cfg.bar.magnify_mode == MagnifyMode::Single { p.and_then(|p| self.spot(p)).and_then(|s| s.pic.clone()) } else { None };
+        self.grow(cx, grown.as_deref())
+    }
+    /// Let the pointed icon grow, and the one before it shrink back.
+    fn grow(&mut self, cx: &Cx, key: Option<&str>) -> Result<()> {
+        if self.grown.as_deref() == key {
+            return Ok(());
+        }
+        let was = self.grown.replace(key.map(str::to_owned));
+        for (k, to) in [(was.as_deref(), 1.0), (key, GROWTH)] {
+            let Some((holder, _)) = k.and_then(|k| self.sprites.get(k)).and_then(|l| l.pic.as_ref()) else { continue };
+            scale(holder, None, to, cx.motion.follow(), Duration::ZERO)?;
         }
         Ok(())
     }
@@ -1105,6 +1129,7 @@ impl Surface {
         let again = |cx: &Cx, pane: &Pane, was: &Page| {
             let mut next = Page::new(cx, pane)?;
             next.turns = was.skies.iter().map(|s| s.2.turn()).collect();
+            next.grown = was.grown.clone();
             next.paint(cx, &self.glass, &self.what, self.rect, false)?;
             if let (Some(b), Some(old)) = (&mut next.body, &was.body) {
                 b.resume(cx, &self.what, old.scroll)?;
