@@ -885,7 +885,7 @@ impl Page {
         if self.grown.as_deref() == key {
             return Ok(());
         }
-        let was = self.grown.replace(key.map(str::to_owned));
+        let was = std::mem::replace(&mut self.grown, key.map(str::to_owned));
         for (k, to) in [(was.as_deref(), 1.0), (key, GROWTH)] {
             let Some((holder, _)) = k.and_then(|k| self.sprites.get(k)).and_then(|l| l.pic.as_ref()) else { continue };
             scale(holder, None, to, cx.motion.follow(), Duration::ZERO)?;
