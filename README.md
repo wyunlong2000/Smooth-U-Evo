@@ -89,4 +89,6 @@ cargo build --release --locked -p smooth-shell
 
 最初基于 Smooth 0.4.0 的 [bb7839b](https://github.com/fursonek/smooth/commit/bb7839b2af36fa1b388bcac12f394ab8915d536e)，现已同步 [Smooth 0.6.0](https://github.com/fursonek/smooth/tree/v0.6.0)，由 Walifun 独立维护。感谢原作者和所有贡献者。Smooth U 是非官方衍生项目，与原作者和 Microsoft 均无隶属关系。
 
+本仓库 [Smooth-U-Evo](https://github.com/wyunlong2000/Smooth-U-Evo) 在 [Walifun/Smooth-U](https://github.com/Walifun/Smooth-U) 的基础上继续开发，现由 [wyunlong](https://github.com/wyunlong2000) 接手维护。感谢原项目 [fursonek/smooth](https://github.com/fursonek/smooth) 的作者 fursonek，以及 [Smooth U](https://github.com/Walifun/Smooth-U) 的维护者 Walifun 和所有贡献者。本仓库自 2026-12-28 起基于 Smooth U 0.6.1 修改，沿用 GNU GPL v3.0。
+
 项目整体沿用 [GNU GPL v3.0](LICENSE)。`motion`、`shapes`、`compose` 保留各自的 MIT 或 Apache-2.0 许可。天气数据来自 [Open-Meteo](https://open-meteo.com/)（CC BY 4.0）。Windows 是 Microsoft 的商标。截图使用程序内置演示数据。
