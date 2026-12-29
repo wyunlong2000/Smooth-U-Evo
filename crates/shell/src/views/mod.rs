@@ -79,13 +79,14 @@ pub fn title(st: &State, w: &What) -> String {
     }
 }
 
+/// 返回视图需要响应的状态主题。
 pub fn topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
         What::Compact | What::Island(I::Status) => LANGUAGE | CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
-        What::Island(I::Tray) => TRAY | ICONS,
+        What::Island(I::Tray) => TRAY | ICONS | APPS,
         What::Island(I::Charge) | What::Widget(I::Charge) => CHARGE,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
@@ -103,7 +104,7 @@ pub fn topics(w: &What) -> u32 {
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
-        What::Quick(_) => CHARGE | SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
+        What::Quick(_) => CHARGE | SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER | APPS,
         What::Weather => WEATHER,
         What::Windows(_) => APPS | ICONS | PLAYERS | MEDIA,
         What::Carried(_) => APPS | ICONS,

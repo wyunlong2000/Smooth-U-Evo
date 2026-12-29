@@ -20,13 +20,18 @@ fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
 }
 
+/// 优先显示托盘提示；重注册缺少提示时使用已安装应用名或程序文件名。
 fn tray_label(st: &State, i: usize) -> String {
-    let tip = &st.tray[i].tip;
-    if tip.is_empty() {
-        tr("App in the background").to_string()
-    } else {
-        tip.replace(['\r', '\n'], " ")
+    let icon = &st.tray[i];
+    if !icon.tip.trim().is_empty() {
+        return icon.tip.replace(['\r', '\n'], " ");
     }
+    st.apps
+        .iter()
+        .find(|a| !icon.exe.is_empty() && a.target.eq_ignore_ascii_case(&icon.exe) && !a.name.is_empty())
+        .map(|a| a.name.clone())
+        .or_else(|| (!icon.exe.is_empty()).then(|| st.app_name(&icon.exe)).filter(|name| !name.is_empty()))
+        .unwrap_or_else(|| tr("App in the background").to_string())
 }
 
 pub(super) fn toggle_pin(key: String) -> Act {
@@ -59,6 +64,27 @@ pub(super) fn tray_picture(ui: &mut Ui, i: usize, r: Rect) {
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
+}
+
+/// 验证托盘重注册时缺少提示文字仍能识别应用，并保留应用后续提供的状态。
+#[test]
+fn tray_labels_keep_tips_and_identify_recovered_apps() {
+    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+    let mut st = State::new(Default::default(), look);
+    st.apps.push(smooth_platform::apps::App { id: "QQ".into(), name: "QQ".into(), target: r"D:\software\QQNT\QQ.exe".into(), ..Default::default() });
+    let mut icon = smooth_platform::tray::Icon::default();
+    icon.exe = r"d:\software\qqnt\qq.exe".into();
+    st.tray.push(icon);
+    assert_eq!(tray_label(&st, 0), "QQ");
+    st.tray[0].tip = "QQ\r\n在线".into();
+    assert_eq!(tray_label(&st, 0), "QQ  在线");
+    st.tray[0].tip = " \t".into();
+    assert_eq!(tray_label(&st, 0), "QQ");
+    st.apps.clear();
+    st.tray[0].exe = r"D:\Apps\Example.exe".into();
+    assert_eq!(tray_label(&st, 0), "Example");
+    st.tray[0].exe.clear();
+    assert_eq!(tray_label(&st, 0), tr("App in the background"));
 }
 
 #[test]
