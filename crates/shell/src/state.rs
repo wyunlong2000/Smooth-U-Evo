@@ -387,7 +387,7 @@ impl TrayAlert {
     /// Is the mark shown at this moment? It blinks for a while, then stays on until it goes.
     pub fn lit(&self, now: Instant) -> bool {
         let age = now.saturating_duration_since(self.since);
-        age >= TRAY_BLINK || (age.as_millis() / TRAY_BLINK_STEP.as_millis()) % 2 == 0
+        age >= TRAY_BLINK || (age.as_millis() / TRAY_BLINK_STEP.as_millis()).is_multiple_of(2)
     }
 }
 
@@ -683,7 +683,11 @@ impl State {
             }
         }
         let raw = n.aumid.trim().to_lowercase();
-        if raw.ends_with(".exe") || raw.contains('\\') { raw } else { String::new() }
+        if raw.ends_with(".exe") || raw.contains('\\') {
+            raw
+        } else {
+            String::new()
+        }
     }
     /// The alert on a tray icon at that place in the list, if its program has something new.
     pub fn tray_alert(&self, i: usize) -> Option<&TrayAlert> {
@@ -716,13 +720,13 @@ impl State {
         self.tray_alerts
             .iter()
             .filter(|a| a.alive(now))
-            .filter_map(|a| {
+            .map(|a| {
                 let age = now.saturating_duration_since(a.since);
                 if age < TRAY_BLINK {
                     let step = TRAY_BLINK_STEP.as_millis() as u64;
-                    Some(Duration::from_millis((step - age.as_millis() as u64 % step).max(1)))
+                    Duration::from_millis((step - age.as_millis() as u64 % step).max(1))
                 } else {
-                    Some(TRAY_ALERT_TTL.saturating_sub(age))
+                    TRAY_ALERT_TTL.saturating_sub(age)
                 }
             })
             .min()
