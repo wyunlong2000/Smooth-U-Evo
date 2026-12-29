@@ -270,6 +270,15 @@ pub fn menu_of(process: u32, known: impl Fn(isize) -> bool) -> bool {
 pub fn root_owner(h: isize) -> isize {
     unsafe { id(GetAncestor(hwnd(h), GA_ROOTOWNER)) }
 }
+/// 将前台窗口或其所属对话框映射到可切换的任务窗口，排除桌面和工具面板。
+pub fn switcher_window(h: isize) -> Option<smooth_core::switcher::Window> {
+    let h = if on_taskbar(hwnd(h)) { h } else { root_owner(h) };
+    if h == 0 || !on_taskbar(hwnd(h)) || title(h).is_empty() {
+        return None;
+    }
+    let pid = pid(hwnd(h));
+    (pid != 0).then_some(smooth_core::switcher::Window { hwnd: h, pid })
+}
 pub fn pid(h: HWND) -> u32 {
     let mut p = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
@@ -628,8 +637,8 @@ pub fn hide_bubble(h: isize) {
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops, was dropped somewhere or minimised.
     List,
-    /// Another process took the foreground.
-    Foreground,
+    /// 前台窗口发生变化，携带事件发生时的窗口句柄。
+    Foreground(isize),
     /// The window in front moved or changed size; only with `FOLLOW`.
     Moved,
     /// A taskbar window of Explorer was shown.
@@ -650,7 +659,7 @@ thread_local! {
     static SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-/// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
+/// 在独立线程监听窗口事件，前台切换携带原窗口句柄；空闲时等待消息。
 pub fn watch(post: Post<Change>) {
     unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
         if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
@@ -659,7 +668,7 @@ pub fn watch(post: Post<Change>) {
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
                 follow(h);
-                Change::Foreground
+                Change::Foreground(id(h))
             }
             // It may be on another screen now, which changes the list.
             EVENT_SYSTEM_MOVESIZEEND => Change::List,
@@ -759,6 +768,27 @@ pub fn describe(exe: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 验证模态对话框沿用所属任务窗口，普通工具面板及无效窗口不进入切换历史。
+    #[test]
+    fn switcher_foreground_maps_owned_dialogs_and_excludes_tools() {
+        unsafe {
+            let task = CreateWindowExW(WS_EX_APPWINDOW, w!("STATIC"), w!("Smooth switcher test"), WS_OVERLAPPEDWINDOW, -30000, -30000, 140, 100, None, None, None, None).unwrap();
+            let dialog = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("Smooth dialog test"), WS_POPUP, -30000, -30000, 100, 80, Some(task), None, None, None).unwrap();
+            let tool = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!("Smooth tool test"), WS_POPUP, -30000, -30000, 100, 80, None, None, None, None).unwrap();
+            for h in [task, dialog, tool] {
+                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            }
+            let expected = Some(smooth_core::switcher::Window { hwnd: id(task), pid: pid(task) });
+            assert_eq!(switcher_window(id(task)), expected);
+            assert_eq!(switcher_window(id(dialog)), expected);
+            assert_eq!(switcher_window(id(tool)), None);
+            assert_eq!(switcher_window(0), None);
+            for h in [dialog, tool, task] {
+                DestroyWindow(h).unwrap();
+            }
+        }
+    }
 
     #[test]
     #[ignore = "requires an interactive Windows session"]

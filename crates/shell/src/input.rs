@@ -1106,6 +1106,7 @@ impl App {
 
     // Keys pressed anywhere, from the hook.
 
+    /// 处理全局按键；Alt+Tab 首次建立最近使用快照，后续按键只移动本轮选择。
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
         let toggle = |a: &mut App, w: What, any: bool| {
@@ -1169,16 +1170,18 @@ impl App {
                 self.volume_shown();
             }
             Key::Switch(back) => {
-                if self.st.switch.is_empty() {
+                if self.switch_all.is_empty() {
                     self.windows();
-                    self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+                    let live: Vec<_> = self.st.wins.iter().map(|w| smooth_core::switcher::Window { hwnd: w.hwnd, pid: wins::pid(util::hwnd(w.hwnd)) }).collect();
+                    (self.switch_all, self.st.selected) = self.switch_history.start(&live, wins::switcher_window(wins::foreground()), back);
                     self.st.switch = self.switch_all.clone();
-                    self.st.selected = 0;
                     self.st.drafts.remove(&Field::Filter);
                     // A quick press switches at once, without showing anything.
                     self.after(Tick::Switcher, 90);
+                    self.dirty |= topic::VIEW;
+                } else {
+                    self.choose(if back { -1 } else { 1 });
                 }
-                self.choose(if back { -1 } else { 1 });
             }
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
