@@ -277,6 +277,15 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
+/// Space before the input badge and its width. A layout with an input mode keeps the
+/// mode's half of the space while the mode cannot be read, so the badge stays put.
+fn language_slot(language: u16) -> (f32, f32) {
+    match language & 0x3ff {
+        4 | 17 | 18 => (28.0, 28.0),
+        _ => (0.0, 56.0),
+    }
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island, mini: bool) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -341,16 +350,21 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island, mini: bool) {
                 let input = &st.input;
                 let detail = &input.active.label;
                 let options = || Act::Url("ms-settings:regionlanguage".into());
-                let mut width = 56.0;
-                if let Some(mode) = input.mode {
-                    width -= 28.0;
-                    f.add(28.0, |ui, r| {
-                        ui.center(mode, r, 14.0, 400, c.text);
-                        let s = ui.spot(r.inset(0.0, 4.0), tr("Input mode"), 12.0, Act::ToggleInputMode);
-                        s.detail = format!("{mode} · {detail}");
-                        s.alt = options();
-                        s.tip = Some(s.detail.clone());
-                    });
+                // A layout with an input mode keeps the mode's half of the space while the mode
+                // cannot be read, so the badge never jumps sideways between one and two marks.
+                let (lead, width) = language_slot(input.active.key.language);
+                if lead > 0.0 {
+                    if let Some(mode) = input.mode {
+                        f.add(lead, |ui, r| {
+                            ui.center(mode, r, 14.0, 400, c.text);
+                            let s = ui.spot(r.inset(0.0, 4.0), tr("Input mode"), 12.0, Act::ToggleInputMode);
+                            s.detail = format!("{mode} · {detail}");
+                            s.alt = options();
+                            s.tip = Some(s.detail.clone());
+                        });
+                    } else {
+                        f.gap(lead);
+                    }
                 }
                 f.add(width, |ui, r| {
                     let badge = &input.active.badge;
@@ -856,5 +870,28 @@ mod tests {
         assert_eq!(super::spaced("482913"), "482 913");
         assert_eq!(super::spaced("1234"), "1234");
         assert_eq!(super::spaced("AB-12-CD"), "AB-12-CD");
+    }
+
+    #[test]
+    fn a_keyboard_with_a_mode_keeps_its_space_when_the_mode_cannot_be_read() {
+        assert_eq!(super::language_slot(0x0804), (28.0, 28.0));
+        assert_eq!(super::language_slot(0x0411), (28.0, 28.0));
+        assert_eq!(super::language_slot(0x0412), (28.0, 28.0));
+        assert_eq!(super::language_slot(0x0409), (0.0, 56.0));
+    }
+
+    #[test]
+    fn a_missing_input_mode_keeps_the_badge_in_place() {
+        use super::*;
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let mut key = smooth_platform::language::Keyboard { badge: "拼".into(), label: "Pinyin".into(), ..Default::default() };
+        key.key.language = 0x0804;
+        let ctx = Ctx { flat: false, apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        st.input = smooth_platform::language::Status { active: key.clone(), mode: Some("中"), choices: vec![key] };
+        let full = size(&st, &sh, ctx, Island::Status);
+        st.input.mode = None;
+        assert_eq!(size(&st, &sh, ctx, Island::Status), full);
     }
 }

@@ -176,37 +176,71 @@ fn conversion(family: u16, flags: usize, native: bool) -> usize {
     }
 }
 
-fn ime_mode(h: HWND, lang: u16, toggle: bool) -> Option<&'static str> {
+/// What a keyboard says about its input mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    /// The keyboard has this mode, or none to show.
+    Known(Option<&'static str>),
+    /// The program did not answer in time, or has no IME window to ask now.
+    Unknown,
+}
+
+/// What the bar shows after a read. A short run of failed reads keeps the last
+/// mode, so a busy program does not make it blink; a longer one clears it.
+fn settled(last: Option<&'static str>, read: Mode, misses: &mut u32) -> Option<&'static str> {
+    match read {
+        Mode::Known(mode) => {
+            *misses = 0;
+            mode
+        }
+        Mode::Unknown => {
+            *misses += 1;
+            if *misses >= 4 {
+                None
+            } else {
+                last
+            }
+        }
+    }
+}
+
+fn ime_mode(h: HWND, lang: u16, toggle: bool) -> Mode {
     let family = lang & 0x3ff;
     if !matches!(family, 4 | 17 | 18) {
-        return None;
+        return Mode::Known(None);
     }
     let ime = unsafe {
         let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
         let _ = GetGUIThreadInfo(GetWindowThreadProcessId(h, None), &mut info);
         ImmGetDefaultIMEWnd(if info.hwndFocus.is_invalid() { h } else { info.hwndFocus })
     };
-    let open = control(ime, GET_OPEN, 0)? != 0;
-    if family == 17 {
-        if toggle {
-            control(ime, SET_OPEN, (!open) as usize)?;
-        }
-        return Some(if open { "あ" } else { "A" });
+    if ime.is_invalid() {
+        return Mode::Unknown;
     }
-    let flags = control(ime, GET_CONVERSION, 0)?;
+    let Some(open) = control(ime, GET_OPEN, 0) else { return Mode::Unknown };
+    let open = open != 0;
+    if family == 17 {
+        if toggle && control(ime, SET_OPEN, (!open) as usize).is_none() {
+            return Mode::Unknown;
+        }
+        return Mode::Known(Some(if open { "あ" } else { "A" }));
+    }
+    let Some(flags) = control(ime, GET_CONVERSION, 0) else { return Mode::Unknown };
     let native = open && flags & 1 != 0;
     if toggle {
-        if !open {
-            control(ime, SET_OPEN, 1)?;
+        if !open && control(ime, SET_OPEN, 1).is_none() {
+            return Mode::Unknown;
         }
-        control(ime, SET_CONVERSION, conversion(family, flags, native))?;
+        if control(ime, SET_CONVERSION, conversion(family, flags, native)).is_none() {
+            return Mode::Unknown;
+        }
     }
-    Some(match (family, native) {
+    Mode::Known(Some(match (family, native) {
         (4, true) => "中",
         (4, false) => "英",
         (_, true) => "가",
         (_, false) => "A",
-    })
+    }))
 }
 
 fn active_profile(manager: Option<&ITfInputProcessorProfileMgr>) -> GUID {
@@ -248,6 +282,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         let mut last = Status::default();
         let mut choices = vec![];
         let mut refresh = Instant::now();
+        let mut misses = 0;
         loop {
             let cmd = if watching { rx.recv_timeout(Duration::from_millis(260)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) };
             match cmd {
@@ -269,11 +304,18 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 Ok(Cmd::Toggle(window)) => {
                     let h = util::hwnd(window);
                     let lang = layout(h) as u16;
-                    let before = if unsafe { GetForegroundWindow() } == h { ime_mode(h, lang, true) } else { None };
+                    let before = if unsafe { GetForegroundWindow() } == h {
+                        match ime_mode(h, lang, true) {
+                            Mode::Known(mode) => mode,
+                            Mode::Unknown => None,
+                        }
+                    } else {
+                        None
+                    };
                     let changed = before.is_some()
                         && (0..4).any(|_| {
                             std::thread::sleep(Duration::from_millis(45));
-                            ime_mode(h, lang, false).is_some_and(|now| Some(now) != before)
+                            matches!(ime_mode(h, lang, false), Mode::Known(now) if now != before)
                         });
                     if !changed {
                         post(Event::Failed);
@@ -297,7 +339,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 refresh = Instant::now() + Duration::from_secs(15);
             }
             let active = selected(&choices, current, active_profile(m)).cloned().unwrap_or_else(|| plain(current));
-            let mode = ime_mode(h, current as u16, false);
+            let mode = settled(last.mode, ime_mode(h, current as u16, false), &mut misses);
             if last.active != active || last.mode != mode || last.choices != choices {
                 last = Status { active, mode, choices: choices.clone() };
                 post(Event::Changed(last.clone()));
@@ -316,6 +358,18 @@ mod tests {
         assert_eq!(conversion(4, 0x401, true), 0);
         assert_eq!(conversion(4, 0, false), 1);
         assert_eq!(conversion(18, 0x401, true), 0x400);
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_mode_for_a_moment() {
+        let mut misses = 0;
+        assert_eq!(settled(Some("中"), Mode::Unknown, &mut misses), Some("中"));
+        assert_eq!(settled(Some("中"), Mode::Unknown, &mut misses), Some("中"));
+        assert_eq!(settled(Some("中"), Mode::Unknown, &mut misses), Some("中"));
+        assert_eq!(settled(Some("中"), Mode::Unknown, &mut misses), None);
+        assert_eq!(settled(Some("中"), Mode::Known(Some("英")), &mut misses), Some("英"));
+        assert_eq!(misses, 0);
+        assert_eq!(settled(Some("中"), Mode::Known(None), &mut misses), None);
     }
 
     #[test]
