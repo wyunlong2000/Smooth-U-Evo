@@ -21,7 +21,7 @@ Windows 11 x64 用户可下载 **Smooth-U-Evo-x64.zip** 解压运行，或直接
 
 旧版 Smooth U 的数据位于 `%LOCALAPPDATA%\Smooth U`，新版改为 `%LOCALAPPDATA%\Smooth-U-Evo`。如需沿用旧设置，请先退出旧版，将旧目录中需要的配置文件复制到新目录。程序内更新改为从本仓库的 Releases 获取。
 
-感谢 [basarersek/smooth](https://github.com/basarersek/smooth)、[ShouHe158/Smooth-U](https://github.com/ShouHe158/Smooth-U) 和原项目 [fursonek/smooth](https://github.com/fursonek/smooth) 的贡献者。
+感谢 [basarersek/smooth](https://github.com/basarersek/smooth) 和原项目 [fursonek/smooth](https://github.com/fursonek/smooth) 的贡献者。
 
 ## 0.6.1
 
