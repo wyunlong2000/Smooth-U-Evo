@@ -1,3 +1,5 @@
 /target/
+/.idea/
 *.pdb
 /out/
+/AGENTS.md
