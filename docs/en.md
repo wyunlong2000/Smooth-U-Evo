@@ -1,5 +1,9 @@
 # Smooth-U-Evo for Windows 11
 
+### 1.0.0
+
+Smooth-U-Evo is the first release based on Smooth U 0.6.1. Icon magnification can now grow only the icon under the pointer, or neighbouring icons too. Add the Full-width dock option, shown only while a window is maximised. Tray icons show a mark for programs with new notifications or attention. The About page now links to this project's GitHub repository. The program, data folder, install location and update channel are now named Smooth-U-Evo.
+
 ### 0.6.1
 
 Click the music pill to open the player. The expanded view contains previous, play or pause, next, supported playback modes and per-player volume. NetEase Cloud Music can use its desktop playback controls when Windows has no media session. Open the player to seek within a track. An ambiguous audio session disables the volume slider. Open the mixer to mute individual apps.

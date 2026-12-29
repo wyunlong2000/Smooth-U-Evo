@@ -8,7 +8,7 @@ Smooth-U-Evo 是基于 [Smooth U](https://github.com/Walifun/Smooth-U) 继续开
 
 ## 1.0.0 更新
 
-Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标放大样式、整条底板（仅在窗口最大化时显示）和托盘图标提醒。程序名称、数据目录、安装位置和更新渠道均改为 Smooth-U-Evo，详见[更新日志](CHANGELOG.md)。
+Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标放大样式、整条底板（仅在窗口最大化时显示）和托盘图标提醒；「设置 → 关于」改为打开本项目 GitHub 仓库的链接，并修复底板空白区域误触发胶囊悬停抬升的问题。程序名称、数据目录、安装位置和更新渠道均改为 Smooth-U-Evo，详见[更新日志](CHANGELOG.md)。
 
 ---
 
