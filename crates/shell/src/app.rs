@@ -255,6 +255,8 @@ pub struct App {
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
+    /// 应用窗口的最近使用历史，与本轮固定的切换列表分开保存。
+    pub switch_history: smooth_core::switcher::History,
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
@@ -287,6 +289,7 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 }
 
 impl App {
+    /// 初始化程序和服务，并以当前应用窗口建立切换历史。
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
         let cfg = Config::load(&file("config.toml"));
@@ -370,6 +373,7 @@ impl App {
             failed: 0,
             tray_click: None,
             starting: vec![],
+            switch_history: Default::default(),
             switch_all: vec![],
             pasting: None,
             flight: None,
@@ -391,6 +395,9 @@ impl App {
         }
         a.look();
         a.windows();
+        if let Some(window) = wins::switcher_window(wins::foreground()) {
+            a.switch_history.activated(window);
+        }
         a.build()?;
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
@@ -1113,7 +1120,10 @@ impl App {
                 self.stir();
                 self.after(Tick::Windows, 40);
             }
-            Msg::Windows(wins::Change::Foreground) => {
+            Msg::Windows(wins::Change::Foreground(h)) => {
+                if let Some(window) = wins::switcher_window(h) {
+                    self.switch_history.activated(window);
+                }
                 self.stir();
                 self.tray_foreground(false);
                 if self.start_origin.is_some() {
@@ -1534,9 +1544,10 @@ impl App {
         }
     }
 
-    /// Read the list of windows and match them with apps.
+    /// 读取窗口并匹配应用，同时清理切换历史中的失效身份并补充新窗口。
     pub fn windows(&mut self) {
         let list = self.lister.list();
+        self.switch_history.sync(&list.iter().map(|w| smooth_core::switcher::Window { hwnd: w.hwnd, pid: wins::pid(util::hwnd(w.hwnd)) }).collect::<Vec<_>>());
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let mut owner = HashMap::new();
