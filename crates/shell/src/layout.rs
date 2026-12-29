@@ -11,8 +11,8 @@ use std::cmp::Ordering;
 pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 const INSET: f32 = MARGIN + 3.0;
-/// The strip kept free for the bar.
-pub const STRIP: f32 = INSET + bar::H + MARGIN - 1.0;
+/// The strip kept free for the bar. The islands sit in its middle, the same distance from either edge.
+pub const STRIP: f32 = INSET * 2.0 + bar::H;
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
@@ -189,6 +189,25 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn islands_sit_in_the_middle_of_the_strip() {
+        let sh = shared();
+        for edge in [Edge::Bottom, Edge::Top] {
+            let (mut ctx, mut st) = screen(1920.0, 1080.0);
+            st.cfg.bar.edge = edge;
+            st.cfg.bar.order = vec![Island::Status, Island::Pill, Island::Apps];
+            for (i, r) in islands(&st, &sh, &mut ctx, None) {
+                let (above, below) = match edge {
+                    Edge::Bottom => (r.y - (ctx.h - STRIP), ctx.h - r.bottom()),
+                    Edge::Top => (r.y, STRIP - r.bottom()),
+                };
+                assert!((above - below).abs() < 0.01, "{i:?} on {edge:?}: {above} above, {below} below");
+                assert!((above - INSET).abs() < 0.01, "{i:?} on {edge:?}: {above} from the edge");
+            }
+        }
+    }
+
     #[test]
     fn popovers_clear_the_bar_on_both_edges() {
         let sh = shared();
