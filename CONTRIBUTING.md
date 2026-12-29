@@ -12,7 +12,7 @@ cargo build -p smooth-shell --profile fast     builds in seconds, runs like the 
 target\fast\smooth.exe --version
 ```
 
-Use the smooth-u branch for contributions. To restore the taskbar after an unexpected exit, run `smooth.exe --restore`.
+Use the main branch for contributions. To restore the taskbar after an unexpected exit, run `smooth.exe --restore`.
 
 ## Before you send a change
 
@@ -53,7 +53,7 @@ The command names the texts that were cut.
 1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
-3. Commit, then `git tag vx.y.z` and `git push origin smooth-u vx.y.z`.
+3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
 
 [The workflow](.github/workflows/release.yml) compares the three, tests the workspace, builds Smooth-U-Evo, generates checksums and attestations, then publishes the release. Test the local package before tagging. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
