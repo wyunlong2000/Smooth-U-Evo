@@ -68,7 +68,7 @@ impl GlassResolution {
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
-choice!(DateStyle { Weekday, DayMonth, MonthDay });
+choice!(DateStyle { Weekday, DayMonth, MonthDay, YearMonthDay });
 choice!(Reach { Listed, Others });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
