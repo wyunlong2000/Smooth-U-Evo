@@ -1,4 +1,25 @@
-# Smooth U 更新日志
+# Smooth-U-Evo 更新日志
+
+## 1.0.0
+
+Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。项目名称、程序显示名、数据目录、安装位置、快捷方式和更新渠道均改为 **Smooth-U-Evo**。
+
+### 界面与交互
+
+- 图标放大新增样式选项：默认只有鼠标指向的图标放大，也可选择让附近图标一起放大。
+- 新增「整条底板」选项：开启后，当有窗口最大化时用整条底板填满底部预留空间，胶囊只保留外圈；显示桌面或只有小窗口时不显示底板。
+
+### 托盘与提醒
+
+- 有新通知或需要关注的程序会在托盘图标上显示提醒标记，先闪烁一段时间后保持常亮；点击托盘图标或切换到该程序后标记消失，30 分钟后自动过期。
+
+### 下载与更新
+
+Windows 11 x64 用户可下载 **Smooth-U-Evo-x64.zip** 解压运行，或直接下载 **Smooth-U-Evo.exe**。手动更新时请先退出 Smooth-U-Evo，再替换原程序。
+
+旧版 Smooth U 的数据位于 `%LOCALAPPDATA%\Smooth U`，新版改为 `%LOCALAPPDATA%\Smooth-U-Evo`。如需沿用旧设置，请先退出旧版，将旧目录中需要的配置文件复制到新目录。程序内更新改为从本仓库的 Releases 获取。
+
+感谢 [basarersek/smooth](https://github.com/basarersek/smooth)、[ShouHe158/Smooth-U](https://github.com/ShouHe158/Smooth-U) 和原项目 [fursonek/smooth](https://github.com/fursonek/smooth) 的贡献者。
 
 ## 0.6.1
 

@@ -31,11 +31,11 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
-        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth U ${TAG#v}"
+        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth-U-Evo ${TAG#v}"
       - name: Package the standalone executable and the single-file ZIP
         shell: pwsh
         run: ./scripts/package.ps1
-      - run: cp notes.md LICENSE out && cd out && sha256sum Smooth-U.exe Smooth-U-x64.zip LICENSE > SHA256SUMS.txt
+      - run: cp notes.md LICENSE out && cd out && sha256sum Smooth-U-Evo.exe Smooth-U-Evo-x64.zip LICENSE > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -67,8 +67,8 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: |
-            out/Smooth-U.exe
-            out/Smooth-U-x64.zip
+            out/Smooth-U-Evo.exe
+            out/Smooth-U-Evo-x64.zip
       - run: |
           if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$TAG" out/Smooth-U.exe out/Smooth-U-x64.zip out/LICENSE out/SHA256SUMS.txt --verify-tag --title "Smooth U ${TAG#v}" --notes-file out/notes.md
+          gh release create "$TAG" out/Smooth-U-Evo.exe out/Smooth-U-Evo-x64.zip out/LICENSE out/SHA256SUMS.txt --verify-tag --title "Smooth-U-Evo ${TAG#v}" --notes-file out/notes.md

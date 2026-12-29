@@ -4,9 +4,9 @@ use serde_json::Value;
 use std::fmt;
 
 /// Where releases come from.
-pub const REPO: &str = "Walifun/Smooth-U";
+pub const REPO: &str = "wyunlong2000/Smooth-U-Evo";
 /// The file of a release that is the program.
-const FILE: &str = "Smooth-U.exe";
+const FILE: &str = "Smooth-U-Evo.exe";
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
 
@@ -155,12 +155,12 @@ mod tests {
 
     fn answer(change: impl Fn(&mut Value)) -> Option<Release> {
         let mut v = serde_json::json!({
-            "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/Walifun/Smooth-U/releases/tag/v0.3.0",
+            "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/wyunlong2000/Smooth-U-Evo/releases/tag/v0.3.0",
             "body": "## New\r\n\r\n- **Updates** from the [program](https://x.y/z) itself,\r\n  with `notes`\r\n* Second\r\n\r\nThanks!\r\n",
             "assets": [{
-                "name": "Smooth-U.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
-                "url": "https://api.github.com/repos/Walifun/Smooth-U/releases/assets/1",
-                "browser_download_url": "https://github.com/Walifun/Smooth-U/releases/download/v0.3.0/Smooth-U.exe",
+                "name": "Smooth-U-Evo.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
+                "url": "https://api.github.com/repos/wyunlong2000/Smooth-U-Evo/releases/assets/1",
+                "browser_download_url": "https://github.com/wyunlong2000/Smooth-U-Evo/releases/download/v0.3.0/Smooth-U-Evo.exe",
             }],
         });
         change(&mut v);
@@ -192,8 +192,8 @@ mod tests {
         assert_eq!(answer(|v| v["assets"][0]["digest"] = Value::Null), None);
         assert_eq!(answer(|v| v["assets"][0]["digest"] = "sha256:12".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["size"] = (1u64 << 40).into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/Walifun/Smooth-U-shell/releases/download/v0.3.0/Smooth-U.exe".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/Walifun/Smooth-U/releases/download/v0.3.0/Smooth-U.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/wyunlong2000/Smooth-U-Evo-shell/releases/download/v0.3.0/Smooth-U-Evo.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/wyunlong2000/Smooth-U-Evo/releases/download/v0.3.0/Smooth-U-Evo.exe".into()), None);
         assert_eq!(read(r#"{"message": "Not Found"}"#), None);
     }
     #[test]

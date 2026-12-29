@@ -1,10 +1,14 @@
-# Smooth U
+# Smooth-U-Evo
 
-**Windows 11 x64 上的悬浮任务栏与开始菜单**　·　[下载最新版](https://github.com/Walifun/Smooth-U/releases/latest)　·　[中文使用指南](docs/zh-CN.md)　·　[English](docs/en.md)　·　[更新日志](CHANGELOG.md)
+**Windows 11 x64 上的悬浮任务栏与开始菜单**　·　[下载最新版](https://github.com/wyunlong2000/Smooth-U-Evo/releases/latest)　·　[中文使用指南](docs/zh-CN.md)　·　[English](docs/en.md)　·　[更新日志](CHANGELOG.md)
 
-![Smooth U 的悬浮栏，包含系统监控、时钟、输入法、媒体胶囊和窗口按钮](docs/images/u-bar.png)
+![Smooth-U-Evo 的悬浮栏，包含系统监控、时钟、输入法、媒体胶囊和窗口按钮](docs/images/u-bar.png)
 
-Smooth U 由 [Walifun](https://github.com/Walifun) 在 [fursonek/smooth](https://github.com/fursonek/smooth) 的基础上独立维护。它保留原版的窗口切换、媒体控制、日历、便签和计时器，加入简体中文、可整理的开始菜单，以及隐藏任务栏后仍能看见的精简状态栏。
+Smooth-U-Evo 是基于 [Smooth U](https://github.com/Walifun/Smooth-U) 继续开发的版本，由 [wyunlong](https://github.com/wyunlong2000) 维护。它保留 Smooth U 的窗口切换、媒体控制、日历、便签和计时器、简体中文、可整理的开始菜单，以及隐藏任务栏后仍能看见的精简状态栏，并在此基础上继续改进。
+
+## 1.0.0 更新
+
+Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标放大样式、整条底板（仅在窗口最大化时显示）和托盘图标提醒。程序名称、数据目录、安装位置和更新渠道均改为 Smooth-U-Evo，详见[更新日志](CHANGELOG.md)。
 
 ## 0.6.1 更新
 
@@ -30,13 +34,13 @@ Smooth U 由 [Walifun](https://github.com/Walifun) 在 [fursonek/smooth](https:/
 
 ## 下载与运行
 
-1. 在 [Releases](https://github.com/Walifun/Smooth-U/releases/latest) 下载 **Smooth-U-x64.zip**，解压到打算长期使用的位置。需要单文件时也可以下载 **Smooth-U.exe**。
-2. 若正在运行原版或旧中文版，请先退出。双击解压目录中的 **Smooth U.exe**，按首次设置页面选择是否替代系统任务栏和接管快捷键。
+1. 在 [Releases](https://github.com/wyunlong2000/Smooth-U-Evo/releases/latest) 下载 **Smooth-U-Evo-x64.zip**，解压到打算长期使用的位置。需要单文件时也可以下载 **Smooth-U-Evo.exe**。
+2. 若正在运行原版或旧中文版，请先退出。双击解压目录中的 **Smooth-U-Evo.exe**，按首次设置页面选择是否替代系统任务栏和接管快捷键。
 3. 再次启动同一个程序即可打开设置。界面语言可在 **Settings → General → Language → 简体中文** 中切换。
 
-退出时，右键时钟并选择「退出」。如果程序异常结束后 Windows 任务栏仍未恢复，请在程序所在文件夹打开 PowerShell，运行 `& '.\Smooth U.exe' --restore`。单文件下载的用户请把命令中的文件名换成 `Smooth-U.exe`。
+退出时，右键时钟并选择「退出」。如果程序异常结束后 Windows 任务栏仍未恢复，请在程序所在文件夹打开 PowerShell，运行 `& '.\Smooth-U-Evo.exe' --restore`。
 
-## 从原版到 Smooth U
+## 从原版到 Smooth-U-Evo
 
 ### 开始菜单
 
@@ -68,17 +72,17 @@ Smooth U 由 [Walifun](https://github.com/Walifun) 在 [fursonek/smooth](https:/
 
 在 **设置 → 常规 → 随 Windows 启动** 中选择「关闭」「常规」或「高优先」。常规模式使用 Windows 启动项。高优先模式使用当前用户的登录计划任务，不额外设置等待时间，初始化完成后恢复正常进程优先级。实际启动时间取决于系统负载。
 
-![Smooth U 常规设置和登录启动选项](docs/images/u-settings-general.png)
+![Smooth-U-Evo 常规设置和登录启动选项](docs/images/u-settings-general.png)
 
 ## 数据、更新与迁移
 
-- 设置和个人数据保存在 `%LOCALAPPDATA%\Smooth U`。升级旧中文版前，请先关闭旧版自启并退出程序，再参照[迁移步骤](docs/zh-CN.md#从旧版迁移)复制需要的设置。
-- 自动检查更新使用本仓库的 [Releases](https://github.com/Walifun/Smooth-U/releases)，可在「设置 → 关于」中关闭。安装更新前程序会核对文件大小、SHA-256 和版本。此版本未进行代码签名。
+- 设置和个人数据保存在 `%LOCALAPPDATA%\Smooth-U-Evo`。旧版 Smooth U 的数据位于 `%LOCALAPPDATA%\Smooth U`，升级时请先关闭旧版自启并退出程序，再把需要的配置文件复制到新目录，详见[迁移步骤](docs/zh-CN.md#从旧版迁移)。
+- 自动检查更新使用本仓库的 [Releases](https://github.com/wyunlong2000/Smooth-U-Evo/releases)，可在「设置 → 关于」中关闭。安装更新前程序会核对文件大小、SHA-256 和版本。此版本未进行代码签名。
 - 剪贴板历史保存在本机。启用天气、日历订阅和 GitHub 动态等功能时，会向相应服务请求数据。请勿公开个人配置、剪贴板记录或包含私人信息的诊断文件。
 
 ## 构建与许可
 
-使用 Windows 11、Rust 1.90 或更新版本和 Visual Studio C++ 构建工具。构建产物为 `target\release\smooth.exe`，发布时重命名为 `Smooth U.exe`。
+使用 Windows 11、Rust 1.90 或更新版本和 Visual Studio C++ 构建工具。构建产物为 `target\release\smooth.exe`，发布时重命名为 `Smooth-U-Evo.exe`。
 
 ```powershell
 cargo test --workspace --locked

@@ -1,4 +1,4 @@
-# Changing Smooth U
+# Changing Smooth-U-Evo
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
 Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
@@ -55,12 +55,12 @@ The command names the texts that were cut.
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
 3. Commit, then `git tag vx.y.z` and `git push origin smooth-u vx.y.z`.
 
-[The workflow](.github/workflows/release.yml) compares the three, tests the workspace, builds Smooth U, generates checksums and attestations, then publishes the release. Test the local package before tagging. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
+[The workflow](.github/workflows/release.yml) compares the three, tests the workspace, builds Smooth-U-Evo, generates checksums and attestations, then publishes the release. Test the local package before tagging. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
 ## Reporting a problem
 
-Say which build of Windows you have (`winver`), how many screens and at what scaling. If Smooth U ended by itself,
-review `%LOCALAPPDATA%\Smooth U\crash.txt` and share only the relevant lines with personal information removed.
+Say which build of Windows you have (`winver`), how many screens and at what scaling. If Smooth-U-Evo ended by itself,
+review `%LOCALAPPDATA%\Smooth-U-Evo\crash.txt` and share only the relevant lines with personal information removed.
 
 ## Licence
 

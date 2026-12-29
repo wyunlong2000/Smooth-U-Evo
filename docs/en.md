@@ -1,28 +1,28 @@
-# Smooth U for Windows 11
+# Smooth-U-Evo for Windows 11
 
 ### 0.6.1
 
 Click the music pill to open the player. The expanded view contains previous, play or pause, next, supported playback modes and per-player volume. NetEase Cloud Music can use its desktop playback controls when Windows has no media session. Open the player to seek within a track. An ambiguous audio session disables the volume slider. Open the mixer to mute individual apps.
 
-Choose Liquid under Appearance to reveal Glass resolution. The default 25% scales the backdrop only. Select 33.3% for the original detail or 20% and 16.7% to reduce rendering work. Choose date format under General, and per-app wheel behavior under Scrolling. Add Device charge under Bar and enable low battery warnings in Notifications. Connected devices must expose battery data. These features build on [basarersek/smooth](https://github.com/basarersek/smooth) and [ShouHe158/Smooth-U](https://github.com/ShouHe158/Smooth-U).
+Choose Liquid under Appearance to reveal Glass resolution. The default 25% scales the backdrop only. Select 33.3% for the original detail or 20% and 16.7% to reduce rendering work. Choose date format under General, and per-app wheel behavior under Scrolling. Add Device charge under Bar and enable low battery warnings in Notifications. Connected devices must expose battery data. These features build on [basarersek/smooth](https://github.com/basarersek/smooth) and Smooth U.
 
 ### Desktop music in 0.5.2
 
-When Windows media metadata is missing, Smooth U can match local audio sessions with track titles in NetEase Cloud Music, QQ Music, KuGou, Kuwo, Spotify and foobar2000. Recognition depends on title format. Playback state is estimated from audio activity. Use Open to return to the player. Native sessions retain their own artwork and controls. Use the source button in the expanded pill to switch players.
+When Windows media metadata is missing, Smooth-U-Evo can match local audio sessions with track titles in NetEase Cloud Music, QQ Music, KuGou, Kuwo, Spotify and foobar2000. Recognition depends on title format. Playback state is estimated from audio activity. Use Open to return to the player. Native sessions retain their own artwork and controls. Use the source button in the expanded pill to switch players.
 
 ### Smooth U 0.5.1
 
 Includes [Smooth 0.5.0](https://github.com/fursonek/smooth/releases/tag/v0.5.0). Pin tray icons in Quick settings or open the volume arrow to mix apps. Under Settings → Bar, choose per-screen apps, floating panels, icon size and optional middle-click closing. The latter closes all windows of the selected app. Start remains centered, and floating Quick settings and Clock follow the compact bar.
 
-[Download](https://github.com/Walifun/Smooth-U/releases/latest) · [中文](../README.md) · [Build instructions](../CONTRIBUTING.md)
+[Download](https://github.com/wyunlong2000/Smooth-U-Evo/releases/latest) · [中文](../README.md) · [Build instructions](../CONTRIBUTING.md)
 
-Smooth U is an independent fork of [Smooth](https://github.com/fursonek/smooth/tree/bb7839b2af36fa1b388bcac12f394ab8915d536e), modified by Walifun on December 25–26, 2026. It supports English, Polish and Simplified Chinese.
+Smooth-U-Evo is based on Smooth U, an independent fork of [Smooth](https://github.com/fursonek/smooth/tree/bb7839b2af36fa1b388bcac12f394ab8915d536e) by Walifun, and is maintained by wyunlong.
 
-![Smooth U bar](images/u-bar.png)
+![Smooth-U-Evo bar](images/u-bar.png)
 
 ## Getting started
 
-Extract **Smooth-U-x64.zip** and run **Smooth U.exe** on Windows 11 x64. Quit any older copy first. Use the setup screens to choose which taskbar and shortcuts to use. Launch the program again to open settings. Right-click the clock to quit. If the taskbar stays hidden after a crash, run `& '.\Smooth U.exe' --restore` in PowerShell from the extracted folder.
+Extract **Smooth-U-Evo-x64.zip** and run **Smooth-U-Evo.exe** on Windows 11 x64. Quit any older copy first. Use the setup screens to choose which taskbar and shortcuts to use. Launch the program again to open settings. Right-click the clock to quit. If the taskbar stays hidden after a crash, run `& '.\Smooth-U-Evo.exe' --restore` in PowerShell from the extracted folder.
 
 ## Changes from Smooth 0.4.0
 
@@ -34,6 +34,6 @@ Extract **Smooth-U-x64.zip** and run **Smooth U.exe** on Windows 11 x64. Quit an
 
 ## Data and updates
 
-Settings live in `%LOCALAPPDATA%\Smooth U`. To migrate, disable startup in the old copy, quit both, back up both folders and copy only the old `config.toml` from `%LOCALAPPDATA%\Smooth`. Then set startup in Smooth U. Keep private data out of bug reports.
+Settings live in `%LOCALAPPDATA%\Smooth-U-Evo` (Smooth U used `%LOCALAPPDATA%\Smooth U`). To migrate, disable startup in the old copy, quit both, back up both folders and copy only the old `config.toml` from `%LOCALAPPDATA%\Smooth U` into the new folder. Then set startup in Smooth-U-Evo. Keep private data out of bug reports.
 
 Updates use this fork's releases. Disable checks in Settings → About. Binaries are unsigned. The complete source is available from the matching release tag under [GPL-3.0-only](../LICENSE). Original component licenses remain in their respective directories.
