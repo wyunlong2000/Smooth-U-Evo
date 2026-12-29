@@ -1,5 +1,18 @@
 # Smooth-U-Evo 更新日志
 
+## 1.2.0
+
+### 窗口切换与托盘
+
+- 窗口切换器按最近使用顺序排列应用，同一轮 Alt+Tab 中列表保持稳定；切换历史会移除已关闭的窗口，并处理窗口句柄复用和所属对话框。
+- 修复 Electron 程序先于 Smooth-U-Evo 启动时，后续托盘图标更新被忽略的问题。程序会有限次请求缺失图标重新注册，并在托盘中显示应用名称。
+
+### 下载与更新
+
+Windows 11 x64 用户可下载 Smooth-U-Evo-x64.zip 解压运行，或直接下载 Smooth-U-Evo.exe。手动更新时请先退出程序，再替换可执行文件；现有设置和个人数据保留在 %LOCALAPPDATA%\Smooth-U-Evo。
+
+感谢 Walifun/Smooth-U、basarersek/smooth 和原项目 fursonek/smooth 的贡献者。项目整体采用 GPL-3.0-only，motion、shapes、compose 保留 MIT 或 Apache-2.0 许可。
+
 ## 1.1.0
 
 ### 日期与输入法

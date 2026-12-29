@@ -6,9 +6,9 @@
 
 Smooth-U-Evo 是基于 [Smooth U](https://github.com/Walifun/Smooth-U) 继续开发的版本，由 [wyunlong](https://github.com/wyunlong2000) 维护。它保留 Smooth U 的窗口切换、媒体控制、日历、便签和计时器、简体中文、可整理的开始菜单，以及隐藏任务栏后仍能看见的精简状态栏，并在此基础上继续改进。
 
-## 1.1.0 更新
+## 1.2.0 更新
 
-新增 `YYYY/MM/DD` 日期格式，修复输入模式标识闪烁、日期与时间基线未对齐，以及整条底板中的胶囊上下不居中问题。完整发布说明见[更新日志](CHANGELOG.md#110)。
+窗口切换器按最近使用顺序排列应用；Electron 程序启动时漏注册的托盘图标可自动恢复。完整发布说明见[更新日志](CHANGELOG.md#120)。
 
 ---
 
@@ -24,7 +24,7 @@ Smooth-U-Evo 是基于 [Smooth U](https://github.com/Walifun/Smooth-U) 继续开
 
 ### 0.6.0 更新
 
-同步 [Smooth v0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0)。新增 16 种界面语言、多语言日程和计时、最小化窗口预览、剪贴板批量清理和个人日程倒计时。设置可保持打开，Win 和 Alt+Tab 在全屏游戏中也会遵循你的快捷键设置。
+同步 [Smooth v0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0)。新增 16 种界面语言、多语言日程和计时、最小化窗口预览、剪贴板批量清理和个人日程倒计时。设置可保持打开，Win 和 Alt+Tab 在全屏游戏中也会遵循你的快捷键设置；窗口切换器按最近使用顺序排列应用。
 
 保留 Smooth U 的开始菜单收纳、输入法切换、精简栏、独立定位与高优先自启。圆形桌面按钮支持靠边放置。音乐胶囊继续使用当前播放器的音频，低音量时频谱更灵敏。[查看更新记录](CHANGELOG.md)
 

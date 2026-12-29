@@ -131,6 +131,13 @@ Not everything that changes the volume is a key. A gesture on the touchpad goes 
 appears and the volume changes at the same moment, the window is hidden and the pill speaks instead (`core/bubble.rs`). One without the other is
 somebody else's business: a program that sets the volume by itself, or the brightness, which has the same window.
 
+## Window switching
+
+`core/switcher.rs` tracks application windows in most-recently-used order. Foreground changes move the active task window to the front;
+owned dialogs map to their task window, and tool windows and the desktop are left out. Enumeration adds only windows without history.
+The list is reconciled against live windows and process IDs, so closed windows disappear and a recycled handle does not inherit an old position.
+Each Alt+Tab cycle takes a snapshot, keeping its order stable until Alt is released.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,
@@ -213,6 +220,11 @@ Programs send their icons to the window of class `Shell_TrayWnd`. Smooth-U-Evo h
 passes it on unchanged, so Explorer stays up to date and takes over without a gap when Smooth-U-Evo ends. The layout of those requests is
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
+
+Electron tray hosts can register before Smooth-U-Evo begins listening. Updates for unknown icons are recorded in `core/tray_recovery.rs`
+and matched by window and process ID. On existing tray timer ticks, the host posts `TaskbarCreated` to the owning window for a bounded number
+of retries, stopping when the icon registers, the process exits, or the retry budget runs out. An empty tooltip falls back to the installed
+app name. Recovery does not add a polling loop.
 
 ## Limits and faces
 

@@ -6,6 +6,8 @@ See the [changelog](../CHANGELOG.md) for release notes.
 
 Icon magnification can grow only the icon under the pointer, or neighbouring icons too. The Full-width dock appears while a window is maximised and keeps its islands vertically centred at either screen edge. Its empty space opens the bar menu on a right click. Tray icons show a mark for programs with new notifications or attention. The About page links to this project's GitHub repository.
 
+When an Electron app registers its tray icon before Smooth-U-Evo starts, the program requests the missing icon again a limited number of times and keeps its tray entry visible. Alt+Tab orders app windows by recent use and keeps that order stable while Alt is held.
+
 ## Music and appearance
 
 Click the music pill to open the player. The expanded view contains previous, play or pause, next, supported playback modes and per-player volume. NetEase Cloud Music can use its desktop playback controls when Windows has no media session. Open the player to seek within a track. An ambiguous audio session disables the volume slider. Open the mixer to mute individual apps.
