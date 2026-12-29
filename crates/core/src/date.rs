@@ -72,6 +72,9 @@ impl Date {
     pub fn month_first(&self) -> String {
         format!("{:02}/{:02}/{:02}", self.m, self.d, self.y.rem_euclid(100))
     }
+    pub fn year_first(&self) -> String {
+        format!("{:04}/{:02}/{:02}", self.y, self.m, self.d)
+    }
     pub fn parse(s: &str) -> Option<Self> {
         let mut p = s.splitn(3, '-');
         let d = Self { y: p.next()?.parse().ok()?, m: p.next()?.parse().ok()?, d: p.next()?.get(..2)?.parse().ok()? };
@@ -165,6 +168,8 @@ mod tests {
         assert_eq!(stamp(Date::new(2026, 12, 25).at(14 * 60 + 3) + 7), "2026-12-25 140307");
         assert_eq!(Date::new(2026, 12, 25).day_first(), "25/12/26");
         assert_eq!(Date::new(2027, 1, 3).month_first(), "01/03/27");
+        assert_eq!(Date::new(2026, 12, 29).year_first(), "2026/12/29");
+        assert_eq!(Date::new(2027, 1, 3).year_first(), "2027/01/03");
         assert_eq!(clock(0, false), "12:00 AM");
         assert_eq!(clock(13 * 60 + 5, false), "1:05 PM");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");

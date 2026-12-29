@@ -625,6 +625,7 @@ impl State {
             DateStyle::Weekday => smooth_core::i18n::short_date(day),
             DateStyle::DayMonth => day.day_first(),
             DateStyle::MonthDay => day.month_first(),
+            DateStyle::YearMonthDay => day.year_first(),
         }
     }
     pub fn h24(&self) -> bool {
