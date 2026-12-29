@@ -390,7 +390,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island, mini: bool) {
                         }
                     }
                     if time {
-                        f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                        // The same size as the date: DirectWrite snaps each size to its own baseline,
+                        // and half a point more put the time a pixel lower.
+                        f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.0, 600, c.text);
                     }
                 });
             }
