@@ -279,19 +279,6 @@ impl List<'_, '_, '_> {
             self.ui.para(text, rect(r.x + 44., r.y + 12., w, h), 12.5, c.text);
         }
     }
-    fn sponsorship(&mut self) {
-        let links = [("爱发电", "https://ifdian.net/a/Walifun"), ("Ko-fi", "https://ko-fi.com/walifun"), (tr("Sponsors"), "https://smoothu.walifun.com")];
-        let widths = links.map(|(label, _)| (self.ui.p.measure(label, 13., 600) + 32.).max(84.));
-        let title = tr("Support the author");
-        let Some(mut row) = self.row(title, "", widths.iter().sum::<f32>() + 16.) else { return };
-        for ((label, url), w) in links.into_iter().zip(widths).rev() {
-            let button = row.cut_right(w).center(w, 32.);
-            let spot = self.ui.button(button, None, label, Kind::Normal, Act::Url(url.into()));
-            spot.detail = title.into();
-            spot.tip = Some(url.into());
-            row.cut_right(8.);
-        }
-    }
 }
 
 macro_rules! picks {
@@ -688,7 +675,7 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
             l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
-            l.sponsorship();
+            l.button("GitHub", "Smooth-U-Evo", tr("Open"), Act::Url(format!("https://github.com/{}", smooth_core::release::REPO)));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }

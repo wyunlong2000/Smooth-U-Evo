@@ -528,7 +528,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 }
 
 #[test]
-fn player_and_sponsor_controls() -> Result<()> {
+fn player_and_about_controls() -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
@@ -557,12 +557,11 @@ fn player_and_sponsor_controls() -> Result<()> {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        for url in ["https://ifdian.net/a/Walifun", "https://ko-fi.com/walifun", "https://smoothu.walifun.com"] {
-            let (_, r) = buttons.iter().find(|(u, _)| *u == url).unwrap();
-            assert!(r.x >= 0. && r.right() <= 640.);
-            for (other, b) in &buttons {
-                assert!(*other == url || b.right() <= r.x || r.right() <= b.x);
-            }
+        let repo = format!("https://github.com/{}", smooth_core::release::REPO);
+        let (_, r) = buttons.iter().find(|(u, _)| *u == repo.as_str()).unwrap();
+        assert!(r.x >= 0. && r.right() <= 640.);
+        for (other, b) in &buttons {
+            assert!(*other == repo.as_str() || b.right() <= r.x || r.right() <= b.x);
         }
     })?;
     Ok(())
