@@ -75,8 +75,10 @@ fn snap(win: isize) -> Rc<Snap> {
 
 // Numbers for places: the surface, whether it is the scrolled part, and which one in it.
 const GROUP: usize = 0x7ffff;
+/// 获取表面编号；没有表面的 Dock 背景使用保留编号 0。
 fn surface_no(s: Slot) -> usize {
     match s {
+        Slot::Dock => 0,
         Slot::Menu => 1,
         Slot::Sheet => 2,
         Slot::Pop => 3,

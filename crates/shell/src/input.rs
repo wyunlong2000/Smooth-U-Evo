@@ -442,9 +442,9 @@ impl App {
             })
         });
     }
-    /// A panel that has grown out of an island takes its place, but is not the bar.
+    /// 判断是否属于栏：包含 Dock 背景和普通岛屿，不包含从岛屿展开的面板。
     fn is_island(&self, n: usize, slot: Slot) -> bool {
-        matches!(slot, Slot::Bar(_)) && matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(_)))
+        slot == Slot::Dock || matches!(slot, Slot::Bar(_)) && matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(_)))
     }
     /// The glass gives way a little under the finger.
     fn squeeze(&mut self, n: usize, slot: Slot, down: bool) {

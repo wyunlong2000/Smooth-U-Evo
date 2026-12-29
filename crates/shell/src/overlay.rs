@@ -130,6 +130,8 @@ pub enum Slot {
     Sheet,
     Pop,
     Bar(Island),
+    /// 全宽 Dock 的背景，不对应岛屿。
+    Dock,
 }
 
 mod behind;
@@ -816,15 +818,17 @@ impl Overlay {
         }
         out
     }
+    /// 获取层对应的表面；Dock 背景没有表面。
     pub fn surface(&self, s: Slot) -> Option<&Surface> {
         match s {
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
+            Slot::Dock => None,
         }
     }
-    /// Do something to a surface that may paint.
+    /// 操作可绘制的表面；Dock 背景没有表面，返回 None。
     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {
         let cx = Cx { gfx: &self.gfx, st, pal: &st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens, win: self.show };
         let surface = match s {
@@ -832,10 +836,11 @@ impl Overlay {
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
+            Slot::Dock => None,
         }?;
         Some(f(&cx, surface))
     }
-    /// What is at a point, from the top layer down.
+    /// 从顶层向下检测命中；Dock 空白区域返回背景层。
     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
         let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
         // An open panel covers its neighbours.
@@ -852,13 +857,11 @@ impl Overlay {
         }) {
             return Some(hit);
         }
-        // The dock slab is the bar even where no island lies.
+        // 岛屿以外的 Dock 空白区域仍属于栏，但不对应岛屿。
         if self.dock_out(st) {
             let top = if st.cfg.bar.edge == Edge::Bottom { self.ctx.h - layout::STRIP } else { 0.0 };
             if y >= top && y < top + layout::STRIP {
-                if let Some((i, _)) = self.bar.iter().find(|(_, s)| matches!(s.what, What::Island(_))) {
-                    return Some((Slot::Bar(*i), None));
-                }
+                return Some((Slot::Dock, None));
             }
         }
         None
