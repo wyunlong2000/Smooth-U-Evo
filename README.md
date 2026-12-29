@@ -10,23 +10,29 @@ Smooth-U-Evo 是基于 [Smooth U](https://github.com/Walifun/Smooth-U) 继续开
 
 Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标放大样式、整条底板（仅在窗口最大化时显示）和托盘图标提醒。程序名称、数据目录、安装位置和更新渠道均改为 Smooth-U-Evo，详见[更新日志](CHANGELOG.md)。
 
-## 0.6.1 更新
+---
+
+## 旧版 Smooth U 更新记录
+
+以下为原 Smooth U 项目在 0.5.1 至 0.6.1 期间的更新说明，按版本从新到旧排列。
+
+### 0.6.1 更新
 
 音乐胶囊保留封面、曲目信息和音频可视条。点击展开后可切歌、播放或暂停，并按播放器能力调整播放模式和应用音量。新增单应用静音、液态玻璃、日期格式、分应用平滑滚动和无线设备电量。详见[使用指南](docs/zh-CN.md#061-使用说明)。
 
 本次整合参考并移植了 [basarersek/smooth](https://github.com/basarersek/smooth/tree/5be2ab51199d86e924e522f6114b7dad1e5eec05) 的合成、设备、电量、滚动和音量控制，以及 [ShouHe158/Smooth-U](https://github.com/ShouHe158/Smooth-U/tree/65cd61a6c618982cd78de074affc2510461f8c86) 的媒体、音频会话与网易云控制实现。感谢两位作者及各项目贡献者。
 
-## 0.6.0 更新
+### 0.6.0 更新
 
 同步 [Smooth v0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0)。新增 16 种界面语言、多语言日程和计时、最小化窗口预览、剪贴板批量清理和个人日程倒计时。设置可保持打开，Win 和 Alt+Tab 在全屏游戏中也会遵循你的快捷键设置。
 
 保留 Smooth U 的开始菜单收纳、输入法切换、精简栏、独立定位与高优先自启。圆形桌面按钮支持靠边放置。音乐胶囊继续使用当前播放器的音频，低音量时频谱更灵敏。[查看更新记录](CHANGELOG.md)
 
-## 0.5.2 桌面音乐识别
+### 0.5.2 桌面音乐识别
 
 播放网易云音乐后，胶囊可通过音频会话和窗口标题显示歌名与歌手。也支持 QQ 音乐、酷狗、酷我、Spotify 和 foobar2000 的常见标题格式。展开胶囊可切换来源。仅有标题信息时，点击「打开」回到播放器。详见[中文指南](docs/zh-CN.md)。
 
-## 0.5.1 新功能
+### 0.5.1 新功能
 
 同步 [Smooth v0.5.0](https://github.com/fursonek/smooth/releases/tag/v0.5.0)。在快捷设置里固定托盘图标、分应用调音，在窗口预览里控制播放。悬浮栏新增多屏应用筛选、浮动面板、图标大小和中键关闭选项。[查看全部更新](CHANGELOG.md)
 
