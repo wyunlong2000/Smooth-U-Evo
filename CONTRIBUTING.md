@@ -5,22 +5,35 @@ Questions about the code are welcome in `#development` on [Discord](https://disc
 
 ## Building
 
-[Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed.
+[Rust](https://rustup.rs) 1.90 or newer with the `x86_64-pc-windows-msvc` toolchain and the Visual Studio C++ build tools are required on Windows 11 x64.
 
-```
-cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
+```powershell
+cargo build -p smooth-shell --profile fast
 target\fast\smooth.exe --version
 ```
 
-Use the main branch for contributions. To restore the taskbar after an unexpected exit, run `smooth.exe --restore`.
+Use the latest `main` as the base for contributions. To restore the taskbar after an unexpected exit, run `smooth.exe --restore`.
+
+Build and package a release from PowerShell 7:
+
+```powershell
+cargo build --release --locked -p smooth-shell
+target\release\smooth.exe --version
+./scripts/package.ps1
+```
+
+The package command creates `out/Smooth-U-Evo.exe` and `out/Smooth-U-Evo-x64.zip`. The ZIP contains only
+`Smooth-U-Evo/Smooth-U-Evo.exe`; its executable must match the standalone file.
 
 ## Before you send a change
 
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked --keep-going
+cargo test --workspace --locked
 ```
-cargo fmt --all
-cargo clippy --workspace --all-targets
-cargo test --workspace
-```
+
+CI treats warnings as errors. Run `cargo fmt --all` to apply formatting before checking again.
 
 - Logic belongs in `core`, with a test. A bug that can be tested gets a test that failed before the fix.
 - A change to a view comes with a picture: `smooth --render home out.png`, dark and light, and once with `de` or `ru`, whose texts are
@@ -50,12 +63,13 @@ The command names the texts that were cut.
 
 ## Making a release
 
-1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
+1. Choose a version higher than every published release and write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
-2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
-3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows. Update the README and the relevant user and design guides; keep detailed release notes in the changelog.
+3. Run the checks above, build and package locally, then check the executable's version and the ZIP contents.
+4. Commit on `main`, create an annotated tag with `git tag -a vx.y.z -m "Smooth-U-Evo x.y.z"`, then run `git push --atomic origin main vx.y.z`.
 
-[The workflow](.github/workflows/release.yml) compares the three, tests the workspace, builds Smooth-U-Evo, generates checksums and attestations, then publishes the release. Test the local package before tagging. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
+[The workflow](.github/workflows/release.yml) compares the tag, package version and changelog, tests the workspace, builds Smooth-U-Evo, and publishes the executable, ZIP, `LICENSE` and `SHA256SUMS.txt` with build attestations. Wait for both CI and the release workflow to succeed, then verify the published assets, checksums and latest-release status. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
 ## Reporting a problem
 

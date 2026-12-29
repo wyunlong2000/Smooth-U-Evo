@@ -6,9 +6,9 @@
 
 Smooth-U-Evo 是基于 [Smooth U](https://github.com/Walifun/Smooth-U) 继续开发的版本，由 [wyunlong](https://github.com/wyunlong2000) 维护。它保留 Smooth U 的窗口切换、媒体控制、日历、便签和计时器、简体中文、可整理的开始菜单，以及隐藏任务栏后仍能看见的精简状态栏，并在此基础上继续改进。
 
-## 1.0.0 更新
+## 1.1.0 更新
 
-Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标放大样式、整条底板（仅在窗口最大化时显示）和托盘图标提醒；「设置 → 关于」改为打开本项目 GitHub 仓库的链接，并修复底板空白区域误触发胶囊悬停抬升的问题。程序名称、数据目录、安装位置和更新渠道均改为 Smooth-U-Evo，详见[更新日志](CHANGELOG.md)。
+新增 `YYYY/MM/DD` 日期格式，修复输入模式标识闪烁、日期与时间基线未对齐，以及整条底板中的胶囊上下不居中问题。完整发布说明见[更新日志](CHANGELOG.md#110)。
 
 ---
 
@@ -18,7 +18,7 @@ Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标
 
 ### 0.6.1 更新
 
-音乐胶囊保留封面、曲目信息和音频可视条。点击展开后可切歌、播放或暂停，并按播放器能力调整播放模式和应用音量。新增单应用静音、液态玻璃、日期格式、分应用平滑滚动和无线设备电量。详见[使用指南](docs/zh-CN.md#061-使用说明)。
+音乐胶囊保留封面、曲目信息和音频可视条。点击展开后可切歌、播放或暂停，并按播放器能力调整播放模式和应用音量。新增单应用静音、液态玻璃、日期格式、分应用平滑滚动和无线设备电量。详见[使用指南](docs/zh-CN.md#音乐与音量)。
 
 本次整合参考并移植了 [basarersek/smooth](https://github.com/basarersek/smooth/tree/5be2ab51199d86e924e522f6114b7dad1e5eec05) 的合成、设备、电量、滚动和音量控制，以及 [ShouHe158/Smooth-U](https://github.com/ShouHe158/Smooth-U/tree/65cd61a6c618982cd78de074affc2510461f8c86) 的媒体、音频会话与网易云控制实现。感谢两位作者及各项目贡献者。
 
@@ -88,12 +88,7 @@ Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。新增单图标
 
 ## 构建与许可
 
-使用 Windows 11、Rust 1.90 或更新版本和 Visual Studio C++ 构建工具。构建产物为 `target\release\smooth.exe`，发布时重命名为 `Smooth-U-Evo.exe`。
-
-```powershell
-cargo test --workspace --locked
-cargo build --release --locked -p smooth-shell
-```
+使用 Windows 11 x64、Rust 1.90 或更新版本和 Visual Studio C++ 构建工具。构建、检查和打包步骤见[开发指南](CONTRIBUTING.md#building)，发布流程见[版本发布](CONTRIBUTING.md#making-a-release)。
 
 [参与开发](CONTRIBUTING.md) · [界面与架构](docs/DESIGN.md) · [原项目说明](https://github.com/fursonek/smooth/tree/bb7839b2af36fa1b388bcac12f394ab8915d536e)
 

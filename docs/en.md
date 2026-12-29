@@ -1,20 +1,26 @@
 # Smooth-U-Evo for Windows 11
 
-### 1.0.0
+See the [changelog](../CHANGELOG.md) for release notes.
 
-Smooth-U-Evo is the first release based on Smooth U 0.6.1. Icon magnification can now grow only the icon under the pointer, or neighbouring icons too. Add the Full-width dock option, shown only while a window is maximised. Tray icons show a mark for programs with new notifications or attention. The About page now links to this project's GitHub repository. The program, data folder, install location and update channel are now named Smooth-U-Evo.
+## Appearance and tray
 
-### 0.6.1
+Icon magnification can grow only the icon under the pointer, or neighbouring icons too. The Full-width dock appears while a window is maximised and keeps its islands vertically centred at either screen edge. Its empty space opens the bar menu on a right click. Tray icons show a mark for programs with new notifications or attention. The About page links to this project's GitHub repository.
+
+## Music and appearance
 
 Click the music pill to open the player. The expanded view contains previous, play or pause, next, supported playback modes and per-player volume. NetEase Cloud Music can use its desktop playback controls when Windows has no media session. Open the player to seek within a track. An ambiguous audio session disables the volume slider. Open the mixer to mute individual apps.
 
-Choose Liquid under Appearance to reveal Glass resolution. The default 25% scales the backdrop only. Select 33.3% for the original detail or 20% and 16.7% to reduce rendering work. Choose date format under General, and per-app wheel behavior under Scrolling. Add Device charge under Bar and enable low battery warnings in Notifications. Connected devices must expose battery data. These features build on [basarersek/smooth](https://github.com/basarersek/smooth) and Smooth U.
+Choose Liquid under Appearance to reveal Glass resolution. The default 25% scales the backdrop only. Select 33.3% for the original detail or 20% and 16.7% to reduce rendering work. Choose per-app wheel behavior under Scrolling. Add Device charge under Bar and enable low battery warnings in Notifications. Connected devices must expose battery data. These features build on [basarersek/smooth](https://github.com/basarersek/smooth) and Smooth U.
 
-### Desktop music in 0.5.2
+## Date and keyboard
+
+Under Settings → General → Date, choose the weekday, DD/MM/YY, MM/DD/YY or YYYY/MM/DD format. The date and time share a text baseline. Click the language badge beside the clock to select a keyboard, or the input mode to toggle it when supported. The last valid mode stays visible while the foreground app is briefly busy; a sustained failure clears it.
+
+## Desktop music
 
 When Windows media metadata is missing, Smooth-U-Evo can match local audio sessions with track titles in NetEase Cloud Music, QQ Music, KuGou, Kuwo, Spotify and foobar2000. Recognition depends on title format. Playback state is estimated from audio activity. Use Open to return to the player. Native sessions retain their own artwork and controls. Use the source button in the expanded pill to switch players.
 
-### Smooth U 0.5.1
+## Bar controls
 
 Includes [Smooth 0.5.0](https://github.com/fursonek/smooth/releases/tag/v0.5.0). Pin tray icons in Quick settings or open the volume arrow to mix apps. Under Settings → Bar, choose per-screen apps, floating panels, icon size and optional middle-click closing. The latter closes all windows of the selected app. Start remains centered, and floating Quick settings and Clock follow the compact bar.
 

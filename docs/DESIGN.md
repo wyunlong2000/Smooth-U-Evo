@@ -83,9 +83,9 @@ testing, keyboard focus, hover frames and screen readers. There is no tree of wi
 Everything that changes has a topic (a bit). A message sets bits, and a surface repaints if it cares about one of them. Long lists are
 painted in strips, only near what is visible.
 
-Direct2D draws into composition surfaces. The device is WARP, Windows' software rasteriser: the pictures are small and
-rarely change, and on the computer this was written on the driver of a hardware device alone took the program from 31 to 110 MB. The blur, the springs and the blending are done by
-the compositor on the graphics card either way. The device can be lost at any time, so everything on it can be rebuilt.
+Direct2D draws into composition surfaces. Device creation tries the default hardware adapter, then WARP, Windows' software
+rasteriser, if hardware creation fails. The compositor handles blur, springs and blending. The device can be lost at any time,
+so everything on it can be rebuilt.
 
 Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
@@ -110,6 +110,10 @@ Four things learned the hard way:
 - do not touch the compositor in a tick that changes nothing, because every touch makes it draw a frame.
 
 Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
+
+Input profiles and IME modes are read on the language worker. A failed mode read preserves the last valid value until four
+consecutive reads fail. A known result resets that count. The status bar reserves
+the mode label's width while it is unavailable, so the clock and nearby content stay in place.
 
 ## Keys
 
@@ -168,6 +172,8 @@ Whoever asks Explorer for something waits for its answer. That is what the threa
 request there and goes on, even if Explorer never answers. On the way out it waits two seconds, and leaves the rest to the guard.
 
 The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
+The strip is 62 interface units high: a 40-unit island has an 11-unit inset on either side. Top and bottom layouts share this
+geometry with the full-width dock. The dock is shown only while a window is maximised.
 When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 
@@ -291,6 +297,6 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 ## Left out on purpose
 
-- An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
+- An assistant to chat with: it needs keys, a renderer for answers, and a good reason to be in a shell.
 - Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.

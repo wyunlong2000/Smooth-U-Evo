@@ -1,5 +1,23 @@
 # Smooth-U-Evo 更新日志
 
+## 1.1.0
+
+### 日期与输入法
+
+- 在「设置 → 常规 → 日期格式」增加年/月/日选项，按 YYYY/MM/DD 显示日期，例如 2026/12/29。
+- 修复前台程序繁忙时，时钟旁的「中」「英」输入模式标识反复消失和出现的问题。
+- 修复日期与时间的文字基线未对齐的问题。
+
+### 悬浮栏
+
+- 修复整条底板中的胶囊上下不居中问题，屏幕顶部和底部布局均保持上下等距。
+
+### 下载与更新
+
+Windows 11 x64 用户可下载 Smooth-U-Evo-x64.zip 解压运行，或直接下载 Smooth-U-Evo.exe。手动更新时请先退出程序，再替换可执行文件；1.0.0 的设置和个人数据保留在 %LOCALAPPDATA%\Smooth-U-Evo。
+
+感谢 Walifun/Smooth-U、basarersek/smooth 和原项目 fursonek/smooth 的贡献者。项目整体采用 GPL-3.0-only，motion、shapes、compose 保留 MIT 或 Apache-2.0 许可。
+
 ## 1.0.0
 
 Smooth-U-Evo 首个版本，基于 Smooth U 0.6.1 继续开发。项目名称、程序显示名、数据目录、安装位置、快捷方式和更新渠道均改为 **Smooth-U-Evo**。
