@@ -3,6 +3,7 @@
 use crate::image::{self, Pixels};
 use crate::util::{hwnd, id, text};
 use crate::Post;
+use smooth_core::tray_recovery::{Recovery, Registration, State as RegistrationState};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
@@ -48,6 +49,11 @@ impl Icon {
         } else {
             self.hwnd == hwnd && self.uid == uid
         }
+    }
+
+    /// 返回包含进程身份的图标标识，供定向重注册请求核对。
+    fn registration(&self) -> Registration {
+        Registration { window: self.hwnd, pid: self.pid, uid: Some(self.uid), guid: self.guid }
     }
 }
 
@@ -273,7 +279,60 @@ struct Host {
     icons: Vec<Icon>,
     post: Post<Event>,
     restart: Restart,
+    recovery: Recovery,
 }
+
+impl Host {
+    /// 应用原有图标协议，缺少首次注册时安排有限补发；不把不完整更新当作新图标。
+    fn apply(&mut self, r: &Request, image: impl Fn(isize) -> Option<Pixels>, pid: impl Fn(isize) -> u32) -> Option<bool> {
+        let guid = if r.flags & NIF_GUID.0 != 0 { r.guid } else { 0 };
+        let removed = (r.what == DELETE).then(|| self.icons.iter().find(|i| i.matches(guid, r.hwnd, r.uid)).map(Icon::registration)).flatten();
+        let result = apply(&mut self.icons, r, image, |i| self.restart.remember(&i, &pid));
+        if r.what == DELETE {
+            self.recovery.forget(removed.unwrap_or_else(|| Registration { window: r.hwnd, pid: pid(r.hwnd), uid: Some(r.uid), guid }));
+        } else if let Some(icon) = self.icons.iter().find(|i| i.matches(guid, r.hwnd, r.uid) && i.image.is_some()) {
+            self.recovery.forget(icon.registration());
+        } else if result.is_none() && matches!(r.what, MODIFY | SETVERSION) {
+            let process = pid(r.hwnd);
+            if process != std::process::id() {
+                self.recovery.missing(Registration { window: r.hwnd, pid: process, uid: Some(r.uid), guid });
+            }
+        }
+        result
+    }
+
+    /// 仅为仍属于原进程且尚未恢复的图标生成异步通知，宿主关闭后取消。
+    fn recover(&mut self, in_front: bool, pid: impl Fn(isize) -> u32) -> Vec<Registration> {
+        let icons = &self.icons;
+        self.recovery.tick(in_front, |r| {
+            if pid(r.window) != r.pid {
+                RegistrationState::Gone
+            } else if icons.iter().any(|i| i.image.is_some() && r.matches(i.registration())) {
+                RegistrationState::Present
+            } else {
+                RegistrationState::Missing
+            }
+        })
+    }
+}
+
+/// 启动时枚举现存 Electron 托盘宿主，为广播未能恢复的图标安排定向补发。
+fn recover_existing_hosts(recovery: &mut Recovery) {
+    /// 只记录托盘宿主，不向普通应用窗口发送重建通知。
+    unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
+        let mut class = [0u16; 64];
+        let len = unsafe { GetClassNameW(h, &mut class) };
+        if "Electron_NotifyIconHostWindow".encode_utf16().eq(class[..len.max(0) as usize].iter().copied()) {
+            let pid = window_pid(id(h));
+            if pid != std::process::id() {
+                unsafe { &mut *(l.0 as *mut Recovery) }.missing(Registration { window: id(h), pid, uid: None, guid: 0 });
+            }
+        }
+        true.into()
+    }
+    let _ = unsafe { EnumWindows(Some(add), LPARAM(recovery as *mut _ as isize)) };
+}
+
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
@@ -418,6 +477,7 @@ unsafe fn lend_tasks(h: HWND) -> isize {
 
 const RAISE: usize = 1;
 
+/// 转发托盘协议，并在现有定时事件中异步补齐接管期间丢失的注册。
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match m {
@@ -439,14 +499,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let mut events = vec![];
                 HOST.with_borrow_mut(|host| {
                     let Some(host) = host else { return };
-                    match apply(&mut host.icons, &r, |i| image::from_hicon(HICON(i as _)), |i| host.restart.remember(&i, window_pid)) {
-                        Some(changed) => {
-                            ok = LRESULT(1);
-                            if changed {
-                                events.push((host.post.clone(), Event::Icons(host.icons.clone())));
-                            }
+                    if let Some(changed) = host.apply(&r, |i| image::from_hicon(HICON(i as _)), window_pid) {
+                        ok = LRESULT(1);
+                        if changed {
+                            events.push((host.post.clone(), Event::Icons(host.icons.clone())));
                         }
-                        None => ok = LRESULT(0),
                     }
                     if r.what <= MODIFY && r.flags & NIF_INFO.0 != 0 && !r.info.is_empty() {
                         events.push((host.post.clone(), Event::Balloon { hwnd: r.hwnd, title: r.title.clone(), body: r.info.clone() }));
@@ -466,15 +523,22 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
                 }
                 let mut ask = vec![];
+                let mut recover = vec![];
                 let dead = HOST.with_borrow_mut(|host| {
                     let host = host.as_mut()?;
                     let n = host.icons.len();
                     host.icons.retain(|i| IsWindow(Some(hwnd(i.hwnd))).as_bool());
                     ask = host.restart.tick(bar, first == Some(h), &host.icons, window_pid);
+                    recover = host.recover(first == Some(h), window_pid);
                     (n != host.icons.len()).then(|| (host.post.clone(), host.icons.clone()))
                 });
                 if let Some((p, i)) = dead {
                     p(Event::Icons(i));
+                }
+                for r in recover {
+                    if window_pid(r.window) == r.pid && !ask.contains(&r.window) {
+                        ask.push(r.window);
+                    }
                 }
                 for owner in ask {
                     let _ = PostMessageW(Some(hwnd(owner)), RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
@@ -497,7 +561,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
-/// Start collecting icons. Programs are asked to send theirs again.
+/// 接管托盘并请求应用重注册，对现存 Electron 托盘宿主安排有限次数的定向恢复。
 pub fn start(post: Post<Event>) {
     if WINDOW.load(Relaxed) != 0 {
         return;
@@ -506,7 +570,7 @@ pub fn start(post: Post<Event>) {
         let Ok(hi) = GetModuleHandleW(None) else { return };
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
-        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default() }));
+        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default(), recovery: Recovery::default() }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
@@ -516,6 +580,7 @@ pub fn start(post: Post<Event>) {
         HOST.with_borrow_mut(|host| {
             if let Some(host) = host {
                 host.restart.bar = bar;
+                recover_existing_hosts(&mut host.recovery);
             }
         });
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -614,6 +679,12 @@ pub fn double_click_time() -> std::time::Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 创建不向外部应用发送事件的托盘宿主，用于验证注册恢复。
+    fn recovery_host() -> Host {
+        Host { icons: vec![], post: std::sync::Arc::new(|_| {}), restart: Restart::default(), recovery: Recovery::default() }
+    }
+
     fn wire(what: u32, uid: u32, flags: u32, tip: &str) -> Vec<u8> {
         let mut b = vec![0u8; 8 + 956];
         let mut put = |at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
@@ -638,6 +709,58 @@ mod tests {
         assert_eq!(go(&mut l, wire(MODIFY, 7, 4, "Zażółć")), Some(false), "same tip, nothing to redraw");
         assert_eq!(go(&mut l, wire(DELETE, 7, 0, "")), Some(true));
         assert!(l.is_empty());
+    }
+
+    /// 验证首次注册丢失时先请求补发，随后保留真实注册的回调、版本和图像。
+    #[test]
+    fn missing_registration_recovers_without_inventing_a_callback() {
+        let mut host = recovery_host();
+        let request = parse(&wire(MODIFY, 3, NIF_TIP.0, "QQ")).unwrap();
+        assert_eq!(host.apply(&request, |_| None, |_| 7), None);
+        assert!(host.icons.is_empty());
+        assert_eq!(host.recover(true, |_| 7), [Registration { window: -256, pid: 7, uid: Some(3), guid: 0 }]);
+        host.icons.push(Icon { hwnd: -256, pid: 7, uid: 3, callback: 1234, version: 4, image: Some(Pixels { w: 1, h: 1, bgra: vec![0; 4] }.into()), ..Default::default() });
+        assert_eq!(host.apply(&request, |_| None, |_| 7), Some(true));
+        assert_eq!((host.icons[0].callback, host.icons[0].version, host.icons[0].tip.as_str()), (1234, 4, "QQ"));
+        assert!(host.recover(true, |_| panic!("已恢复的图标不应继续查询窗口")).is_empty());
+    }
+
+    /// 验证主动删除会取消补发，进程身份变化后不会误通知复用的窗口。
+    #[test]
+    fn deleted_and_reused_owners_are_not_recovered() {
+        let mut host = recovery_host();
+        let request = parse(&wire(MODIFY, 3, NIF_TIP.0, "QQ")).unwrap();
+        host.apply(&request, |_| None, |_| 7);
+        let delete = parse(&wire(DELETE, 3, 0, "")).unwrap();
+        assert_eq!(host.apply(&delete, |_| None, |_| 7), None);
+        assert!(host.recover(true, |_| panic!("主动删除后不应恢复图标")).is_empty());
+        host.apply(&request, |_| None, |_| 7);
+        assert!(host.recover(true, |_| 8).is_empty());
+    }
+
+    /// 验证按 GUID 删除且省略窗口句柄时，仍能取消原宿主的恢复请求。
+    #[test]
+    fn deleting_by_guid_cancels_the_original_owner() {
+        let mut host = recovery_host();
+        let icon = Icon { hwnd: 42, pid: 7, uid: 3, guid: 123, image: Some(Pixels { w: 1, h: 1, bgra: vec![0; 4] }.into()), ..Default::default() };
+        host.recovery.missing(icon.registration());
+        host.icons.push(icon);
+        let mut request = parse(&wire(DELETE, 0, NIF_GUID.0, "")).unwrap();
+        request.hwnd = 0;
+        request.guid = 123;
+        assert_eq!(host.apply(&request, |_| None, |h| if h == 42 { 7 } else { 0 }), Some(true));
+        assert!(host.icons.is_empty());
+        assert!(host.recover(true, |_| panic!("按 GUID 删除后不应恢复图标")).is_empty());
+    }
+
+    /// 验证同一宿主的其他图标不能掩盖当前图标丢失，版本请求也会触发恢复。
+    #[test]
+    fn another_icon_does_not_hide_a_missing_registration() {
+        let mut host = recovery_host();
+        host.icons.push(Icon { hwnd: -256, pid: 7, uid: 9, image: Some(Pixels { w: 1, h: 1, bgra: vec![0; 4] }.into()), ..Default::default() });
+        let request = parse(&wire(SETVERSION, 3, 0, "")).unwrap();
+        assert_eq!(host.apply(&request, |_| None, |_| 7), None);
+        assert_eq!(host.recover(true, |_| 7), [Registration { window: -256, pid: 7, uid: Some(3), guid: 0 }]);
     }
     /// As Proton VPN does it: the window comes with the icon and is left out afterwards.
     #[test]
