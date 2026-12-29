@@ -1041,7 +1041,7 @@ fn step(cx: &Cx, glass: &Glass, page: &mut Page, old: &mut Vec<(Page, Instant)>,
 
 impl Surface {
     /// `anchor`: the point that stays while the glass grows.
-    pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32)) -> Result<Surface> {
+    pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32), dock: bool) -> Result<Surface> {
         let glass = Glass::new(cx.gfx, overlay)?;
         if matches!(what, What::Menu(_)) {
             glass.over()?;
@@ -1049,7 +1049,7 @@ impl Surface {
         if matches!(what, What::Island(Island::Apps) | What::Start) {
             glass.reach((ABOVE * cx.scale).round());
         }
-        glass.outline(cx.st.cfg.bar.dock && matches!(what, What::Island(_)))?;
+        glass.outline(dock && matches!(what, What::Island(_)))?;
         glass.style(style, cx.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
         let twin = cx.st.other.map(|_| Page::new(cx, &glass.other)).transpose()?;
@@ -1123,16 +1123,16 @@ impl Surface {
         }
     }
     /// Follow the dock style: an island keeps only its outline over the dock; anything else is glass.
-    pub fn outline(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        let on = cx.st.cfg.bar.dock && matches!(self.what, What::Island(_));
+    pub fn outline(&mut self, cx: &Cx, style: &GlassStyle, dock: bool) -> Result<()> {
+        let on = dock && matches!(self.what, What::Island(_));
         if self.glass.outlined() != on {
             self.glass.outline(on)?;
             self.glass.style(style, cx.pal)?;
         }
         Ok(())
     }
-    pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.outline(cx.st.cfg.bar.dock && matches!(self.what, What::Island(_)))?;
+    pub fn redo(&mut self, cx: &Cx, style: &GlassStyle, dock: bool) -> Result<()> {
+        self.glass.outline(dock && matches!(self.what, What::Island(_)))?;
         self.glass.style(style, cx.pal)?;
         for (p, _) in self.old.drain(..) {
             p.remove();

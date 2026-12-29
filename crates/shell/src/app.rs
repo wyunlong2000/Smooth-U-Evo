@@ -232,6 +232,8 @@ pub struct App {
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
     reached: Vec<isize>,
+    /// Screens where a maximised window fills the work area, leaving the reserved band for the dock.
+    maxed: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     charging: Charging,
@@ -350,6 +352,7 @@ impl App {
             tray_menu: None,
             covered: vec![],
             reached: vec![],
+            maxed: vec![],
             revealed: None,
             charging: Charging::default(),
             trying: None,
@@ -1077,7 +1080,7 @@ impl App {
             }
             Msg::Windows(wins::Change::Moved) => {
                 self.stir();
-                if self.st.cfg.bar.hide == Hide::Covered {
+                if self.st.cfg.bar.hide == Hide::Covered || self.st.cfg.bar.dock {
                     self.after(Tick::Look, 60);
                 }
             }
@@ -1435,7 +1438,7 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.look.glass == Glass::Liquid, Relaxed);
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.look.glass == Glass::Liquid || c.bar.dock, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.hands_off;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -1547,7 +1550,15 @@ impl App {
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let foreground_full = wins::fullscreen(front);
         let mut covered: Vec<isize> = vec![];
+        let mut maxed: Vec<isize> = vec![];
         self.reached.clear();
+        for w in &self.st.wins {
+            if let Some(id) = wins::maximized(w.hwnd) {
+                if !maxed.contains(&id) {
+                    maxed.push(id);
+                }
+            }
+        }
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
@@ -1591,6 +1602,12 @@ impl App {
         }
         keys::FULLSCREEN.store(foreground_full.is_some() || game, Relaxed);
         self.covered = covered;
+        if maxed != self.maxed {
+            self.maxed = maxed;
+            if self.st.cfg.bar.dock {
+                self.dirty |= topic::CLOCK;
+            }
+        }
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -1602,6 +1619,8 @@ impl App {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
+            let band = self.maxed.contains(&id);
+            self.screens[n].fill(band);
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
@@ -2354,7 +2373,7 @@ impl App {
             }
             self.look();
             if was.look.glass != now.look.glass {
-                wins::FOLLOW.store(now.bar.hide == Hide::Covered || now.look.glass == Glass::Liquid, Relaxed);
+                wins::FOLLOW.store(now.bar.hide == Hide::Covered || now.look.glass == Glass::Liquid || now.bar.dock, Relaxed);
                 self.wallpaper();
             }
             self.after(Tick::Restyle, 25);
@@ -2418,6 +2437,7 @@ impl App {
             self.after(Tick::Restyle, 0);
         }
         if was.bar.dock != now.bar.dock {
+            self.reserve();
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;

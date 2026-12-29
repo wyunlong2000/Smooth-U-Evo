@@ -165,6 +165,10 @@ pub struct Overlay {
     lens: Lens,
     /// The full-width slab under the islands in dock style.
     dock: Option<(Glass, Carrier)>,
+    /// A maximised window fills the work area here, so the dock is wanted.
+    filled: bool,
+    /// The dock slab is out, or on its way out.
+    dock_on: bool,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
     pub bar: Vec<(Island, Surface)>,
@@ -245,6 +249,8 @@ impl Overlay {
             stirred: Instant::now(),
             lens: Lens::new(gfx)?,
             dock: None,
+            filled: false,
+            dock_on: false,
             strip: None,
             strip_at: None,
             bar: vec![],
@@ -334,8 +340,9 @@ impl Overlay {
         let time = if turned { motion.content_in() * 2 } else { Duration::ZERO };
         self.style.fade = time;
         let cx = Cx { gfx: &self.gfx, st, pal: &st.pal, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens, win: self.show };
+        let dock = self.dock_out(st);
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
-            s.redo(&cx, &self.style)?;
+            s.redo(&cx, &self.style, dock)?;
         }
         if let Some((dock, _)) = &self.dock {
             dock.style(&self.style, &st.pal)?;
@@ -384,12 +391,21 @@ impl Overlay {
         self.strip_at = None;
     }
 
+    /// Whether the dock slab is out: only while a maximised window leaves the band to it.
+    fn dock_out(&self, st: &State) -> bool {
+        st.cfg.bar.dock && self.filled && self.side.shows(Island::Apps)
+    }
+    /// A maximised window fills the work area here, so the dock is wanted.
+    pub fn fill(&mut self, on: bool) {
+        self.filled = on;
+    }
     /// Fill the reserved band with one full-width slab in dock style.
-    fn place_dock(&mut self, st: &State, first: bool) -> Result<()> {
+    fn place_dock(&mut self, st: &State) -> Result<()> {
         if !st.cfg.bar.dock {
             if let Some((_, c)) = self.dock.take() {
                 self.bars.Children()?.Remove(&c.visual)?;
             }
+            self.dock_on = false;
             return Ok(());
         }
         let k = self.scale;
@@ -400,13 +416,11 @@ impl Overlay {
             glass.style(&self.style, &st.pal)?;
             glass.show()?;
             let c = Carrier::new(&self.gfx, &glass)?;
+            c.stow()?;
             self.bars.Children()?.InsertAtBottom(&c.visual)?;
             // The start menu expands from behind the dock, as it does from behind the islands.
             if let Some(start) = [&self.pop, &self.sheet, &self.menu, &self.tip].into_iter().flatten().find(|s| s.what == What::Start) {
                 self.bars.Children()?.InsertAbove(&c.visual, &start.glass.root)?;
-            }
-            if first || !self.side.shows(Island::Apps) {
-                c.stow()?;
             }
             self.dock = Some((glass, c));
         }
@@ -416,6 +430,19 @@ impl Overlay {
             glass.set_shadow((shadow.x as f32 * k).round(), (shadow.y as f32 * k).round(), shadow.opacity as f32 / 100.0)?;
         }
         Ok(())
+    }
+    /// Send the dock over the edge or bring it back, as the band comes to need it.
+    fn dock_state(&mut self, st: &State, motion: Motion, out: bool) -> Result<()> {
+        if std::mem::replace(&mut self.dock_on, out) == out {
+            return Ok(());
+        }
+        let Some((_, c)) = &self.dock else { return Ok(()) };
+        let dy = if st.cfg.bar.edge == Edge::Bottom { 76.0 } else { -76.0 } * self.scale;
+        if out {
+            c.enter(Away { x: 0.0, y: dy, scale: 1.0 }, motion.emerge(1.0), Duration::ZERO, motion.content_out())
+        } else {
+            c.leave(Away { x: 0.0, y: dy, scale: 1.0 }, motion.sink(), Duration::ZERO, motion.popover())
+        }
     }
 
     /// Bring everything on this screen in line with the state.
@@ -467,6 +494,7 @@ impl Overlay {
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
         let unseen = std::mem::take(&mut self.unseen);
+        let dock = self.dock_out(st);
 
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
@@ -483,7 +511,7 @@ impl Overlay {
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
-                    s.outline(&cx, &self.style)?;
+                    s.outline(&cx, &self.style, dock)?;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
                         // Panels lie above the other islands.
@@ -498,7 +526,7 @@ impl Overlay {
                     self.bar.push((*i, s));
                 }
                 None => {
-                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
+                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge, dock)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -526,7 +554,8 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
-        self.place_dock(st, first)?;
+        self.place_dock(st)?;
+        self.dock_state(st, motion, dock)?;
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
@@ -580,7 +609,7 @@ impl Overlay {
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
-                    let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
+                    let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor, false)?;
                     if p.what == What::Start {
                         if let Some(bar) = app_bar {
                             s.expand_from(&cx, bar.glass.shape(Instant::now()))?;
@@ -637,7 +666,7 @@ impl Overlay {
             (Some(s), Some((what, r))) => s.update(&cx, what, *r, dirty, None)?,
             (None, Some((what, r))) => {
                 // At once: it takes the place of what the pointer was on.
-                let s = Surface::new(&cx, &self.style, size, what, *r, (0.0, 0.0))?;
+                let s = Surface::new(&cx, &self.style, size, what, *r, (0.0, 0.0), false)?;
                 self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                 s.glass.show()?;
                 self.cargo = Some(s);
@@ -735,7 +764,7 @@ impl Overlay {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
-        if self.dock.is_some() && self.side.shows(Island::Apps) {
+        if self.dock_out(st) {
             let h = (layout::STRIP * k).round();
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h as f32 - h } else { 0.0 };
             v.push((0, y as i32, self.m.w, (y + h) as i32, 0));
@@ -824,7 +853,7 @@ impl Overlay {
             return Some(hit);
         }
         // The dock slab is the bar even where no island lies.
-        if self.dock.is_some() && self.side.shows(Island::Apps) {
+        if self.dock_out(st) {
             let top = if st.cfg.bar.edge == Edge::Bottom { self.ctx.h - layout::STRIP } else { 0.0 };
             if y >= top && y < top + layout::STRIP {
                 if let Some((i, _)) = self.bar.iter().find(|(_, s)| matches!(s.what, What::Island(_))) {
@@ -897,15 +926,6 @@ impl Overlay {
                 longest = longest.max(after);
                 c.leave(Away { x: pull * 0.6, y: dy, scale: 0.72 }, motion.sink(), after, motion.popover())
             };
-        }
-        if let Some((_, c)) = &self.dock {
-            if let Some(on) = which(Island::Apps) {
-                let _ = if on {
-                    c.enter(Away { x: 0.0, y: dy, scale: 1.0 }, motion.emerge(1.0), Duration::ZERO, motion.content_out())
-                } else {
-                    c.leave(Away { x: 0.0, y: dy, scale: 1.0 }, motion.sink(), Duration::ZERO, motion.popover())
-                };
-            }
         }
         longest + motion.popover()
     }
