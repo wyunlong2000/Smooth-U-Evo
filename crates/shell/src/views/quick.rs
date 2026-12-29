@@ -10,6 +10,7 @@ use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
 use std::rc::Rc;
+use std::time::Instant;
 
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
@@ -37,7 +38,24 @@ pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
     s.alt = Act::TrayMenu(i);
     s.tip = Some(tip);
-    ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
+    tray_picture(ui, i, q.center(16.0, 16.0));
+}
+
+/// A tray icon. A program that has something new shows a warm plate behind it and a red dot in the corner.
+pub(super) fn tray_picture(ui: &mut Ui, i: usize, r: Rect) {
+    let alert = ui.st.tray_alert(i);
+    if alert.is_some() {
+        ui.p.fill(r.inset(-4.0, -4.0), 8.0, ui.c.warn.alpha(0.16));
+    }
+    ui.picture(&IconRef::File(format!("tray:{i}")), r);
+    if let Some(a) = alert {
+        if a.lit(Instant::now()) {
+            let d = 6.0;
+            let (x, y) = (r.right() - d * 0.45 + d / 2.0, r.y - d * 0.45 + d / 2.0);
+            ui.p.circle(x, y, d / 2.0 + 1.3, ui.c.solid);
+            ui.p.circle(x, y, d / 2.0, ui.c.bad);
+        }
+    }
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
@@ -386,7 +404,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 ui.p.fill(r, 13.0, c.card);
                 ui.toggle(r, 12.0, 13.0, on, &label, toggle_pin(key));
                 let mut row = r.inset(12.0, 0.0);
-                ui.picture(&IconRef::File(format!("tray:{i}")), row.cut_left(22.0).center(16.0, 16.0));
+                tray_picture(ui, i, row.cut_left(22.0).center(16.0, 16.0));
                 row.cut_left(10.0);
                 row.cut_right(54.0);
                 ui.text(&label, row, 13.0, 500, c.text);
