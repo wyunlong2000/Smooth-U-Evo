@@ -326,7 +326,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.slider_with_value(r, value, glyph, label, slide, Some(&text));
     }
 
-    /// 绘制厚滑块，并在右侧用独立底色显示数值，避免填充边界穿过文字。
+    /// 绘制厚滑块，并在右侧显示数值；文字跨过填充边界时按区域切换对比色。
     fn slider_with_value(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide, value_text: Option<&str>) {
         let v = value.clamp(0.0, 1.0);
         let q = r.h / 2.0;
@@ -337,9 +337,18 @@ impl<'a, 'p> Ui<'a, 'p> {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
         if let Some(text) = value_text {
-            let badge = rect(r.right() - 60.0, r.y + 6.0, 48.0, r.h - 12.0);
-            self.p.fill(badge, badge.h / 2.0, self.c.solid.alpha(0.78));
-            self.center(text, badge, 12.5, 600, self.c.text);
+            let value_rect = rect(r.right() - 60.0, r.y + 6.0, 48.0, r.h - 12.0);
+            if fill.right() < value_rect.right() {
+                let rest = rect(fill.right(), r.y, (r.right() - fill.right()).max(0.0), r.h);
+                self.p.clip(rest);
+                self.center(text, value_rect, 12.5, 600, self.c.text);
+                self.p.unclip();
+            }
+            if fill.right() > value_rect.x {
+                self.p.clip(fill);
+                self.center(text, value_rect, 12.5, 600, self.c.on_accent);
+                self.p.unclip();
+            }
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
