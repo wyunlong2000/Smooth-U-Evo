@@ -1,7 +1,7 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
-use crate::overlay::{Cargo, Panel, Side, Slot};
+use crate::overlay::{grows_from, in_the_middle, Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
@@ -377,6 +377,11 @@ impl App {
         }
         let Some((slot, place)) = hit else { return };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
+            if button == Button::Left {
+                let panel = self.panel().cloned();
+                let soft = self.soft;
+                self.dismiss_after_bar_click(slot, panel.as_ref(), soft);
+            }
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
@@ -479,12 +484,22 @@ impl App {
                 self.drop_preview(button == Button::Left);
             }
             Grab::Press { win, slot, place, label, button: b, .. } if win == h && b == button => {
+                let panel = self.panel().cloned();
+                let soft = self.soft;
                 self.squeeze(n, slot, false);
                 self.feel(n, slot, place, None);
                 let hit = self.screens[n].hit(&self.st, x, y);
-                let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
+                let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else {
+                    if button == Button::Left {
+                        self.dismiss_after_bar_click(slot, panel.as_ref(), soft);
+                    }
+                    return;
+                };
                 // The page may have changed in the meantime; then this is a different button.
                 if hit != Some((slot, Some(place))) || spot.label != label {
+                    if button == Button::Left {
+                        self.dismiss_after_bar_click(slot, panel.as_ref(), soft);
+                    }
                     return;
                 }
                 let at = At { monitor, slot, from, x, y };
@@ -515,6 +530,9 @@ impl App {
                         _ => {}
                     },
                 }
+                if button == Button::Left {
+                    self.dismiss_after_bar_click(slot, panel.as_ref(), soft);
+                }
             }
             Grab::Press { slot, place, .. } => {
                 self.squeeze(n, slot, false);
@@ -537,6 +555,12 @@ impl App {
         // What was pressed may have taken the bar off this screen.
         if let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) {
             self.point(n, Some((x, y)));
+        }
+    }
+    /// 点击底栏其他区域后，如果原面板仍然打开则关闭它。
+    fn dismiss_after_bar_click(&mut self, slot: Slot, before: Option<&What>, soft: bool) {
+        if dismisses_panel(&self.st, slot, before, self.panel(), self.shown.menu.is_some(), soft) {
+            self.close(false);
         }
     }
     /// The button was released where we could not see it.
@@ -1417,6 +1441,19 @@ fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
     }
 }
 
+/// 点击底栏后是否应关闭仍然打开的面板。
+fn dismisses_panel(st: &State, slot: Slot, before: Option<&What>, after: Option<&What>, menu: bool, soft: bool) -> bool {
+    let Some(panel) = before else { return false };
+    if soft || menu || in_the_middle(panel) || after != Some(panel) {
+        return false;
+    }
+    match slot {
+        Slot::Dock => true,
+        Slot::Bar(i) => grows_from(st, panel) != Some(i),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1451,5 +1488,35 @@ mod tests {
         assert!(pointer_moved(&mut origin, (505, 300)));
         assert_eq!(origin, None);
         assert!(pointer_moved(&mut origin, (500, 300)));
+    }
+
+    #[test]
+    fn clicking_the_bar_dismisses_an_open_panel() {
+        let look = util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let quick = What::Quick(Quick::Main);
+        let clock = What::Clock;
+
+        // 默认非浮动模式：快捷面板从状态岛展开，点击面板内部不关闭。
+        assert!(dismisses_panel(&st, Slot::Dock, Some(&quick), Some(&quick), false, false));
+        assert!(dismisses_panel(&st, Slot::Bar(Island::Apps), Some(&quick), Some(&quick), false, false));
+        assert!(!dismisses_panel(&st, Slot::Bar(Island::Status), Some(&quick), Some(&quick), false, false));
+        assert!(!dismisses_panel(&st, Slot::Pop, Some(&quick), Some(&quick), false, false));
+
+        // 面板切换或关闭、打开菜单、软面板与无面板时都不重复关闭。
+        assert!(!dismisses_panel(&st, Slot::Bar(Island::Apps), Some(&quick), Some(&clock), false, false));
+        assert!(!dismisses_panel(&st, Slot::Bar(Island::Apps), Some(&quick), None, false, false));
+        assert!(!dismisses_panel(&st, Slot::Bar(Island::Apps), Some(&quick), Some(&quick), true, false));
+        assert!(!dismisses_panel(&st, Slot::Bar(Island::Apps), Some(&quick), Some(&quick), false, true));
+        assert!(!dismisses_panel(&st, Slot::Bar(Island::Apps), None, None, false, false));
+
+        // 设置等居中窗口不因点击底栏而关闭。
+        let settings = What::Settings(Page::General);
+        assert!(!dismisses_panel(&st, Slot::Dock, Some(&settings), Some(&settings), false, false));
+
+        // 浮动面板位于 Pop，底栏各区域都在面板外。
+        st.cfg.bar.floating_panels = true;
+        assert!(dismisses_panel(&st, Slot::Bar(Island::Status), Some(&quick), Some(&quick), false, false));
+        assert!(!dismisses_panel(&st, Slot::Pop, Some(&quick), Some(&quick), false, false));
     }
 }
