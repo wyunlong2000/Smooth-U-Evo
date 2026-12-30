@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, Tab, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Rows, Spot, Sprite, Ui};
+use crate::ui::{draw_sprite, Ctx, Drawn, Out, Rows, Spot, Sprite, Ui, WheelZone};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::orb::Turn;
@@ -933,12 +933,19 @@ impl Page {
             None => Ok(()),
         }
     }
-    /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
-    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32, gliding: bool) -> Result<bool> {
-        let spring = cx.motion.follow().filter(|_| !gliding).map(|s| Spring::new(s.omega, 1.0));
-        match self.body.as_mut().filter(|b| b.limit() > 0.0) {
-            Some(b) => b.go(cx, w, b.scroll + by, spring).map(|_| true),
-            None => Ok(false),
+    /// 根据指针位置处理滚轮，首页只在列表或日历区域内响应。
+    pub fn wheel(&mut self, cx: &Cx, w: &What, at: (f32, f32), by: f32, gliding: bool) -> Result<Option<WheelZone>> {
+        let zone = if self.out.wheel.is_empty() { Some(WheelZone::Scroll) } else { self.out.wheel_at(at.0, at.1) };
+        match zone {
+            Some(WheelZone::Calendar) => Ok(Some(WheelZone::Calendar)),
+            Some(WheelZone::Scroll) => {
+                let spring = cx.motion.follow().filter(|_| !gliding).map(|s| Spring::new(s.omega, 1.0));
+                match self.body.as_mut().filter(|b| b.limit() > 0.0) {
+                    Some(b) => b.go(cx, w, b.scroll + by, spring).map(|_| Some(WheelZone::Scroll)),
+                    None => Ok(None),
+                }
+            }
+            None => Ok(None),
         }
     }
 

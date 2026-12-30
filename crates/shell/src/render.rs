@@ -567,6 +567,30 @@ fn player_and_about_controls() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn home_wheel_only_works_over_the_list_and_calendar() -> Result<()> {
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue =
+        unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+    let gfx = Gfx::new()?;
+    let mut st = demo(false, None, None);
+    pick(&mut st, "desktop-music").unwrap();
+    let ctx = Ctx { flat: false, apps: 10, monitor: 1, w: 1920., h: 1080. };
+    let (w, h) = views::size(&st, &gfx.shared, ctx, &What::Home);
+    gfx.offscreen(640, 1200, 1., |p| {
+        let out = view(p, &st, ctx, &What::Home, rect(0., 0., w, h));
+        let scroll = out.wheel.iter().find(|(_, z)| *z == WheelZone::Scroll).expect("列表滚轮区域缺失").0;
+        let calendar = out.wheel.iter().find(|(_, z)| *z == WheelZone::Calendar).expect("日历滚轮区域缺失").0;
+        assert_eq!(out.body.map(|b| b.0), Some(scroll));
+        assert!(scroll.bottom() <= calendar.y);
+        assert_eq!(out.wheel_at(scroll.cx(), scroll.cy()), Some(WheelZone::Scroll));
+        assert_eq!(out.wheel_at(calendar.cx(), calendar.cy()), Some(WheelZone::Calendar));
+        let player = out.spots.iter().find(|s| matches!(s.act, Act::Media(_))).expect("播放器控件缺失").r;
+        assert_eq!(out.wheel_at(player.cx(), player.cy()), None);
+    })?;
+    Ok(())
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
