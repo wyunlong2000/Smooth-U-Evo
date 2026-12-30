@@ -12,6 +12,8 @@ use std::rc::Rc;
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// 月视图最多可跨六周，按该高度预留面板空间。
+const MAX_WEEKS: usize = 6;
 const PLAYER_HEIGHT: f32 = 120.0;
 /// 日期格高度：上方放日期数字，下方放事件标题。
 const DAY_ROW: f32 = 54.0;
@@ -61,8 +63,16 @@ pub fn shift_day(st: &State, n: i64) -> Date {
     }
 }
 
-pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+/// 月视图不足最大周数时，把剩余高度交给上方列表。
+fn month_list_height(st: &State) -> f32 {
+    let extra = if st.month && st.cfg.home.calendar { MAX_WEEKS.saturating_sub(weeks(st)) as f32 * day_row(st) } else { 0.0 };
+    LIST + extra
+}
+
+/// 按给定列表高度计算首页内容总高度。
+fn layout_height(st: &State, list: f32) -> f32 {
     let h = &st.cfg.home;
+    let has_list = tab(st).is_some();
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
         y += PLAYER_HEIGHT + 10.0;
@@ -70,13 +80,31 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if h.timer {
         y += 52.0 + 10.0;
     }
-    if tab(st).is_some() {
-        y += 36.0 + 10.0 + LIST + 10.0;
+    if has_list {
+        y += 36.0 + 10.0 + list + 10.0;
     }
     if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * day_row(st) + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+        // 没有列表吸收多余高度时，在日历内部为最大周数预留空间。
+        let rows = if st.month && !has_list { MAX_WEEKS } else { weeks(st) };
+        y += 34.0 + 22.0 + rows as f32 * day_row(st) + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
-    (W, y.min(ctx.h - 24.0))
+    y
+}
+
+/// 屏幕高度受限时先压缩列表，避免日历底部被裁掉。
+fn list_height(st: &State, ctx: Ctx) -> f32 {
+    let wanted = month_list_height(st);
+    let fit = ctx.h - 24.0;
+    let need = layout_height(st, wanted);
+    if need <= fit {
+        wanted
+    } else {
+        (wanted - (need - fit)).max(0.0)
+    }
+}
+
+pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    (W, layout_height(st, month_list_height(st)).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -123,7 +151,7 @@ pub fn draw(ui: &mut Ui) {
             .collect();
         ui.tabs(a.cut_top(36.0), &items);
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
+        let mut list = a.cut_top(list_height(st, ui.ctx));
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
@@ -500,6 +528,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             }
             spot.detail = detail;
         }
+    }
+    if st.month && tab(st).is_none() {
+        a.cut_top(MAX_WEEKS.saturating_sub(weeks(st)) as f32 * day_row(st));
     }
     a.cut_top(8.0);
     let list = st.agenda(st.day);

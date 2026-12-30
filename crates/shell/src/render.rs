@@ -591,6 +591,47 @@ fn home_wheel_only_works_over_the_list_and_calendar() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn month_view_keeps_height_by_giving_extra_rows_to_the_list() -> Result<()> {
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue =
+        unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+    let gfx = Gfx::new()?;
+    let mut st = demo(false, None, None);
+    let cases = [(Date::new(2026, 11, 1), 42), (Date::new(2026, 12, 1), 35), (Date::new(2027, 2, 1), 28)];
+    gfx.offscreen(640, 1200, 1., |p| {
+        for (screen_h, list_heights) in [(1080., [158., 212., 266.]), (1400., [186., 240., 294.])] {
+            let ctx = Ctx { flat: false, apps: 10, monitor: 1, w: 1920., h: screen_h };
+            let mut heights = vec![];
+            let mut lists = vec![];
+            let mut agenda_y = vec![];
+            let mut agenda_bottom = vec![];
+            for ((day, cells), list_h) in cases.into_iter().zip(list_heights) {
+                st.month = true;
+                st.day = day;
+                st.own = (0..3).map(|i| OwnEvent { title: format!("Event {i}"), start: day.at((9 + i) * 60) }).collect();
+                let (w, h) = views::size(&st, p.shared(), ctx, &What::Home);
+                heights.push(h);
+                let out = view(p, &st, ctx, &What::Home, rect(0., 0., w, h));
+                let body = out.body.expect("列表没有声明滚动区域").0;
+                lists.push(body.h);
+                assert_eq!(body.h, list_h, "{screen_h} {day:?}");
+                let dates = out.spots.iter().filter(|s| matches!(s.act, Act::Day(_)) && matches!(s.role, Role::Radio(_))).count();
+                assert_eq!(dates, cells, "{day:?}");
+                let field = out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Agenda))).expect("缺少日程输入框").r;
+                agenda_y.push(field.y);
+                agenda_bottom.push(field.bottom());
+                assert!(field.bottom() <= h, "日历底部被裁掉: {screen_h} {day:?}");
+            }
+            assert!(heights.windows(2).all(|w| w[0] == w[1]), "月份切换时面板高度应保持一致: {screen_h} {heights:?}");
+            assert!(agenda_y.windows(2).all(|w| w[0] == w[1]), "日历底部应保持固定: {screen_h} {agenda_y:?}");
+            assert!(agenda_bottom.windows(2).all(|w| w[0] == w[1]), "输入框底部应保持固定: {screen_h} {agenda_bottom:?}");
+            assert_eq!(lists, list_heights, "{screen_h}");
+        }
+    })?;
+    Ok(())
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
