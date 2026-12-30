@@ -95,6 +95,7 @@ Today = Сегодня
 Whole month = Весь месяц
 Nothing planned = Ничего не запланировано
 All day = Весь день
+Show event titles = Показывать названия событий
 Add to today: lunch 13:00 = На сегодня: обед 13:00
 Add to this day: lunch 13:00 = На этот день: обед 13:00
 Smooth-U-Evo is still running = Smooth-U-Evo ещё работает

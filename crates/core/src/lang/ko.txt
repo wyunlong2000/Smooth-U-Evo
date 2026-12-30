@@ -97,6 +97,7 @@ Today = 오늘
 Whole month = 한 달 전체
 Nothing planned = 예정된 일정 없음
 All day = 종일
+Show event titles = 일정 제목 표시
 Add to today: lunch 13:00 = 오늘 일정 추가: 점심 13:00
 Add to this day: lunch 13:00 = 이날 일정 추가: 점심 13:00
 Smooth-U-Evo is still running = Smooth-U-Evo가 계속 실행 중입니다

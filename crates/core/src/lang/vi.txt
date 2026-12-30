@@ -99,6 +99,7 @@ Today = Hôm nay
 Whole month = Cả tháng
 Nothing planned = Không có lịch nào
 All day = Cả ngày
+Show event titles = Hiển thị tiêu đề sự kiện
 Add to today: lunch 13:00 = Thêm vào hôm nay: bữa trưa 13:00
 Add to this day: lunch 13:00 = Thêm vào ngày này: bữa trưa 13:00
 Smooth-U-Evo is still running = Smooth-U-Evo vẫn đang chạy

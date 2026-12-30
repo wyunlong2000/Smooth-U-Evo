@@ -96,6 +96,7 @@ Today = Aujourd'hui
 Whole month = Mois entier
 Nothing planned = Rien de prévu
 All day = Toute la journée
+Show event titles = Afficher les titres des événements
 Add to today: lunch 13:00 = Ajouter à aujourd'hui : déjeuner 13h
 Add to this day: lunch 13:00 = Ajouter à ce jour : déjeuner 13h
 Smooth-U-Evo is still running = Smooth-U-Evo est encore en cours d'exécution
