@@ -216,6 +216,8 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// 日历滚轮尚未凑满一格的增量。
+    pub calendar_turned: i32,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -346,6 +348,7 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            calendar_turned: 0,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,

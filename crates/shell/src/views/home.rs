@@ -52,6 +52,15 @@ fn day_row(st: &State) -> f32 {
     }
 }
 
+/// 按当前月/周视图把日期移动 `n` 个视图。
+pub fn shift_day(st: &State, n: i64) -> Date {
+    if st.month {
+        st.day.add_months(n as i32)
+    } else {
+        st.day.add(n * 7)
+    }
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
@@ -121,6 +130,7 @@ pub fn draw(ui: &mut Ui) {
             list.cut_bottom(6.0);
         }
         let rows = rows(st, on);
+        ui.out.wheel.push((list, WheelZone::Scroll));
         if rows == 0 {
             match on {
                 Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
@@ -138,6 +148,7 @@ pub fn draw(ui: &mut Ui) {
         }
     }
     if h.calendar {
+        ui.out.wheel.push((a, WheelZone::Calendar));
         calendar(ui, a);
     }
 }
@@ -406,7 +417,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
-    let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
+    let step = |n: i64| Act::Day(shift_day(st, n));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Forward"), step(1));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
     if st.day != today {

@@ -165,12 +165,23 @@ pub struct Rows {
     pub parts: Vec<(u64, f32)>,
 }
 
+/// 滚轮落在某个区域时执行的动作。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WheelZone {
+    /// 滚动列表。
+    Scroll,
+    /// 切换日历。
+    Calendar,
+}
+
 /// Everything a view declares besides what it paints.
 #[derive(Default, Clone)]
 pub struct Out {
     pub spots: Vec<Spot>,
     /// Where the scrolled part goes and how tall it is.
     pub body: Option<(Rect, f32)>,
+    /// 仅在鼠标位于这些区域时响应滚轮；为空时沿用整页滚动。
+    pub wheel: Vec<(Rect, WheelZone)>,
     pub rows: Option<Rows>,
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
@@ -189,6 +200,10 @@ pub struct Out {
 impl Out {
     pub fn list(&self) -> Option<Tab> {
         self.rows.as_ref().map(|r| r.list)
+    }
+    /// 返回某一点命中的滚轮区域。
+    pub fn wheel_at(&self, x: f32, y: f32) -> Option<WheelZone> {
+        self.wheel.iter().rev().find(|(r, _)| r.contains(x, y)).map(|(_, z)| *z)
     }
 }
 

@@ -4,7 +4,7 @@ use crate::app::{App, Tick};
 use crate::overlay::{grows_from, in_the_middle, Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
-use crate::ui::Role;
+use crate::ui::{Role, WheelZone};
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
@@ -58,6 +58,8 @@ const TAKE_DRAG: f32 = 6.0;
 const WINDOW_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
+/// Windows 标准滚轮一格对应的增量。
+const WHEEL_STEP: i32 = 120;
 
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
@@ -717,10 +719,43 @@ impl App {
             return;
         }
         let glide = self.trying.is_some();
-        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.each(cx, |cx, p, w| p.scroll(cx, w, -delta as f32 / 120.0 * NOTCH, glide)));
-        self.hover = None;
-        self.point(n, Some((x, y)));
-        self.point_clip();
+        let by = -delta as f32 / WHEEL_STEP as f32 * NOTCH;
+        let mut action: Option<WheelZone> = None;
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let Some((lx, ly)) = s.local(x, y) else { return Ok(()) };
+            s.each(cx, |cx, p, w| {
+                if let Some(zone) = p.wheel(cx, w, (lx, ly), by, glide)? {
+                    action = Some(zone);
+                }
+                Ok(())
+            })
+        });
+        match action {
+            Some(WheelZone::Scroll) => {
+                self.calendar_turned = 0;
+                self.hover = None;
+                self.point(n, Some((x, y)));
+                self.point_clip();
+            }
+            Some(WheelZone::Calendar) => {
+                self.wheel_calendar(delta, n, slot, x, y);
+                self.hover = None;
+                self.point(n, Some((x, y)));
+                self.point_clip();
+            }
+            None => self.calendar_turned = 0,
+        }
+    }
+    /// 按滚轮方向切换日历；月视图翻月，周视图翻周。
+    fn wheel_calendar(&mut self, delta: i32, n: usize, slot: Slot, x: f32, y: f32) {
+        let steps = wheel_steps(&mut self.calendar_turned, delta);
+        if steps == 0 {
+            return;
+        }
+        let day = crate::views::home::shift_day(&self.st, -(steps as i64));
+        let from = self.screens[n].surface(slot).map(|s| s.rect).unwrap_or_default();
+        let at = At { monitor: self.screens[n].m.id, slot, from, x, y };
+        self.act(Act::Day(day), at);
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
@@ -1408,6 +1443,20 @@ impl App {
     }
 }
 
+/// 取得本次滚轮可执行的完整日历翻页数，反向滚动时清空余量。
+fn wheel_steps(turned: &mut i32, delta: i32) -> i32 {
+    if delta == 0 {
+        return 0;
+    }
+    if turned.signum() != 0 && turned.signum() != delta.signum() {
+        *turned = 0;
+    }
+    *turned += delta;
+    let steps = *turned / WHEEL_STEP;
+    *turned -= steps * WHEEL_STEP;
+    steps
+}
+
 fn first_tray<'a>(mut spots: impl Iterator<Item = (Place, &'a Act)>) -> Option<Place> {
     spots.find_map(|(p, a)| matches!(a, Act::Tray(_)).then_some(p))
 }
@@ -1488,6 +1537,19 @@ mod tests {
         assert!(pointer_moved(&mut origin, (505, 300)));
         assert_eq!(origin, None);
         assert!(pointer_moved(&mut origin, (500, 300)));
+    }
+
+    #[test]
+    fn fine_wheel_steps_switch_the_calendar_once_per_notch() {
+        let mut turned = 0;
+        assert_eq!(wheel_steps(&mut turned, 60), 0);
+        assert_eq!(wheel_steps(&mut turned, 60), 1);
+        assert_eq!(turned, 0);
+        assert_eq!(wheel_steps(&mut turned, -60), 0);
+        assert_eq!(wheel_steps(&mut turned, 60), 0);
+        assert_eq!(turned, 60);
+        assert_eq!(wheel_steps(&mut turned, 60), 1);
+        assert_eq!(wheel_steps(&mut turned, -240), -2);
     }
 
     #[test]
