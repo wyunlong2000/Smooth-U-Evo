@@ -96,6 +96,7 @@ Today = Heute
 Whole month = Ganzer Monat
 Nothing planned = Nichts geplant
 All day = Ganztägig
+Show event titles = Termintitel anzeigen
 Add to today: lunch 13:00 = Heute hinzufügen: Mittag 13:00
 Add to this day: lunch 13:00 = Zu diesem Tag hinzufügen: Mittag 13:00
 Smooth-U-Evo is still running = Smooth-U-Evo läuft noch

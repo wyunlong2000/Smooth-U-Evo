@@ -98,6 +98,7 @@ Today = 今日
 Whole month = 月全体
 Nothing planned = 予定はありません
 All day = 終日
+Show event titles = 予定のタイトルを表示
 Add to today: lunch 13:00 = 今日に追加: 昼食 13:00
 Add to this day: lunch 13:00 = この日に追加: 昼食 13:00
 Smooth-U-Evo is still running = Smooth-U-Evoはまだ動いています

@@ -96,6 +96,7 @@ Today = Ma
 Whole month = Egész hónap
 Nothing planned = Nincs semmi tervezve
 All day = Egész nap
+Show event titles = Eseménycímek megjelenítése
 Add to today: lunch 13:00 = Add hozzá a mai naphoz: ebéd 13:00
 Add to this day: lunch 13:00 = Add hozzá ehhez a naphoz: ebéd 13:00
 Smooth-U-Evo is still running = A Smooth-U-Evo még fut

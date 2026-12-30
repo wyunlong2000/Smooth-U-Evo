@@ -98,6 +98,7 @@ Today = 今天
 Whole month = 整個月
 Nothing planned = 沒有行程
 All day = 整天
+Show event titles = 顯示行程標題
 Add to today: lunch 13:00 = 加入今天：午餐 13:00
 Add to this day: lunch 13:00 = 加入這一天：午餐 13:00
 Smooth-U-Evo is still running = Smooth-U-Evo 仍在執行

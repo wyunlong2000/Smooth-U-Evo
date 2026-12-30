@@ -7,11 +7,16 @@ use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{capital, long_date, tr, weekday_short};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
+use std::rc::Rc;
 
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
 const PLAYER_HEIGHT: f32 = 120.0;
+/// 日期格高度：上方放日期数字，下方放事件标题。
+const DAY_ROW: f32 = 54.0;
+/// 日期格紧凑高度：隐藏事件标题时使用。
+const DAY_ROW_COMPACT: f32 = 40.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -38,6 +43,14 @@ fn agenda_height(st: &State) -> f32 {
         n.min(4) as f32 * 40.0
     }
 }
+/// 返回当前设置下的日期格高度。
+fn day_row(st: &State) -> f32 {
+    if st.cfg.home.calendar_titles {
+        DAY_ROW
+    } else {
+        DAY_ROW_COMPACT
+    }
+}
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
@@ -52,7 +65,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
     if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+        y += 34.0 + 22.0 + weeks(st) as f32 * day_row(st) + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
 }
@@ -403,8 +416,19 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     let w = ui.p.measure(&title, 14.0, 600) + 34.0;
     let mut t = head.cut_left(w);
     ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
-    ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
+    ui.p.icon(if st.month { g::UP } else { g::DOWN }, t.cut_right(20.0), 10.0, c.dim);
     ui.text(&title, t, 14.0, 600, c.text);
+
+    head.cut_left(6.0);
+    let titles = st.cfg.home.calendar_titles;
+    let toggle = head.cut_left(28.0).center(28.0, 28.0);
+    if titles {
+        ui.p.fill(toggle, 14.0, c.accent.alpha(0.18));
+    }
+    ui.p.icon(g::TEXT, toggle, 14.0, if titles { c.accent } else { c.dim });
+    let spot = ui.spot(toggle, tr("Show event titles"), 14.0, Act::Set(Rc::new(|c| c.home.calendar_titles ^= true)));
+    spot.role = Role::Toggle(titles);
+    spot.tip = Some(tr("Show event titles").into());
 
     let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
@@ -412,10 +436,10 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
     }
     for week in 0..weeks(st) {
-        for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
+        for (i, r) in a.cut_top(day_row(st)).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
-            let q = r.center(36.0, 36.0);
+            let q = if titles { rect(r.cx() - 18.0, r.y, 36.0, 36.0) } else { r.center(36.0, 36.0) };
             if on {
                 ui.p.fill(q, 12.0, c.accent);
             } else if d == today {
@@ -428,12 +452,29 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
-            for k in 0..st.agenda(d).len().min(3) {
-                let n = st.agenda(d).len().min(3) as f32;
+            let events = st.agenda(d);
+            ui.center(&d.d.to_string(), if titles { rect(q.x, q.y - 1.0, q.w, q.h - 4.0) } else { q }, 13.5, 600, col);
+            let mut dots = events.len();
+            if titles {
+                if let Some((start, end, title, _, own)) = events.first() {
+                    let all_day = is_all_day(*start, *end, *own);
+                    let label = fit_title(ui, if all_day { short_title(title) } else { title }, r.w, 10.0, 500);
+                    if !label.is_empty() {
+                        let color = if all_day { c.accent } else { c.dim };
+                        ui.center(&label, rect(r.x, q.bottom() + 1.0, r.w, 14.0), 10.0, 500, color);
+                        dots = dots.saturating_sub(1);
+                    }
+                }
+            }
+            let n = dots.min(3) as f32;
+            for k in 0..n as usize {
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
             }
-            ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
+            let spot = ui.spot(r, &long_date(d), 12.0, Act::Day(d));
+            spot.role = Role::Radio(on);
+            if let Some((_, _, title, _, _)) = events.first() {
+                spot.detail = title.clone();
+            }
         }
     }
     a.cut_top(8.0);
@@ -444,7 +485,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     for (i, (start, end, title, place, own)) in list.iter().take(4).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
         ui.p.fill(r, 11.0, c.card);
-        let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
+        let all_day = is_all_day(*start, *end, *own);
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
@@ -456,8 +497,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         if i == 3 && list.len() > 4 {
             ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
         }
-        let w = ui.p.measure(title, 13.0, 400).min(r.w);
-        ui.text(title, r, 13.0, 400, if past { c.dim } else { c.text });
+        let shown = if all_day { short_title(title) } else { title.as_str() };
+        let w = ui.p.measure(shown, 13.0, 400).min(r.w);
+        ui.text(shown, r, 13.0, 400, if past { c.dim } else { c.text });
         if !place.is_empty() && r.w - w > 60.0 {
             ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 12.0, 400, c.faint);
         }
@@ -465,4 +507,49 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+}
+
+/// 判断日程是否为全天事件，与底部日程列表保持一致。
+fn is_all_day(start: i64, end: i64, own: Option<usize>) -> bool {
+    end - start >= 86400 || minutes(start) == 0 && (own.is_some() || end > start && minutes(end) == 0)
+}
+
+/// 将节假日订阅中的补班标题显示为“调休”。
+fn short_title(title: &str) -> &str {
+    let title = title.trim();
+    if title.starts_with("上班(补") || title.starts_with("上班（补") {
+        "调休"
+    } else {
+        title
+    }
+}
+
+/// 将事件标题压缩到日期格宽度内，超长时使用省略号。
+fn fit_title(ui: &Ui, title: &str, width: f32, size: f32, weight: u16) -> String {
+    let text = title.replace(['\r', '\n'], " ");
+    let text = text.trim();
+    if text.is_empty() || width <= 0.0 {
+        return String::new();
+    }
+    if ui.p.measure(text, size, weight) <= width {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate = format!("{}…", chars[..mid].iter().collect::<String>());
+        if ui.p.measure(&candidate, size, weight) <= width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if lo > 0 {
+        format!("{}…", chars[..lo].iter().collect::<String>())
+    } else if ui.p.measure("…", size, weight) <= width {
+        "…".into()
+    } else {
+        String::new()
+    }
 }
