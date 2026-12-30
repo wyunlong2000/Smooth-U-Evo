@@ -317,6 +317,17 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// A thick slider with an icon inside.
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
+        self.slider_with_value(r, value, glyph, label, slide, None);
+    }
+
+    /// 绘制带右侧百分比的厚滑块。
+    pub fn slider_percent(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
+        let text = smooth_core::i18n::percent((value.clamp(0.0, 1.0) * 100.0).round() as u32);
+        self.slider_with_value(r, value, glyph, label, slide, Some(&text));
+    }
+
+    /// 绘制厚滑块，并在右侧用独立底色显示数值，避免填充边界穿过文字。
+    fn slider_with_value(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide, value_text: Option<&str>) {
         let v = value.clamp(0.0, 1.0);
         let q = r.h / 2.0;
         self.p.fill(r, q, self.c.track);
@@ -324,6 +335,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.p.fill(fill, q, self.c.accent);
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
+        }
+        if let Some(text) = value_text {
+            let badge = rect(r.right() - 60.0, r.y + 6.0, 48.0, r.h - 12.0);
+            self.p.fill(badge, badge.h / 2.0, self.c.solid.alpha(0.78));
+            self.center(text, badge, 12.5, 600, self.c.text);
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
