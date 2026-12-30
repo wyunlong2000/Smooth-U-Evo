@@ -3,7 +3,7 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::date::{clock, countdown, minutes};
+use smooth_core::date::{clock, countdown, minutes, Date};
 use smooth_core::i18n::{capital, long_date, tr, weekday_short};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
@@ -453,9 +453,11 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
                 c.text
             };
             let events = st.agenda(d);
+            let lunar = if titles { lunar_label(d) } else { None };
             ui.center(&d.d.to_string(), if titles { rect(q.x, q.y - 1.0, q.w, q.h - 4.0) } else { q }, 13.5, 600, col);
             let mut dots = events.len();
             if titles {
+                let mut shown_event = false;
                 if let Some((start, end, title, _, own)) = events.first() {
                     let all_day = is_all_day(*start, *end, *own);
                     let label = fit_title(ui, if all_day { short_title(title) } else { title }, r.w, 10.0, 500);
@@ -463,6 +465,13 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
                         let color = if all_day { c.accent } else { c.dim };
                         ui.center(&label, rect(r.x, q.bottom() + 1.0, r.w, 14.0), 10.0, 500, color);
                         dots = dots.saturating_sub(1);
+                        shown_event = true;
+                    }
+                }
+                if !shown_event {
+                    if let Some(label) = &lunar {
+                        let color = if st.month && d.m != st.day.m { c.faint } else { c.dim };
+                        ui.center(label, rect(r.x, q.bottom() + 1.0, r.w, 14.0), 10.0, 400, color);
                     }
                 }
             }
@@ -472,9 +481,13 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             }
             let spot = ui.spot(r, &long_date(d), 12.0, Act::Day(d));
             spot.role = Role::Radio(on);
-            if let Some((_, _, title, _, _)) = events.first() {
-                spot.detail = title.clone();
+            let mut detail = events.first().map(|e| e.2.clone()).unwrap_or_default();
+            if detail.is_empty() {
+                if let Some(label) = &lunar {
+                    detail = label.clone();
+                }
             }
+            spot.detail = detail;
         }
     }
     a.cut_top(8.0);
@@ -507,6 +520,15 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+}
+
+/// 返回日期格中显示的农历短标签，仅在中文界面启用。
+fn lunar_label(d: Date) -> Option<String> {
+    if smooth_core::i18n::chinese() {
+        smooth_core::lunar::short_label(d)
+    } else {
+        None
+    }
 }
 
 /// 判断日程是否为全天事件，与底部日程列表保持一致。
