@@ -8,15 +8,27 @@ Icon magnification can grow only the icon under the pointer, or neighbouring ico
 
 When an Electron app registers its tray icon before Smooth-U-Evo starts, the program requests the missing icon again a limited number of times and keeps its tray entry visible. Alt+Tab orders app windows by recent use and keeps that order stable while Alt is held.
 
+Clicking the bar outside an open panel closes it, while clicks inside the panel, menus, centered windows and hover panels keep their existing behaviour.
+
 ## Music and appearance
 
 Click the music pill to open the player. The expanded view contains previous, play or pause, next, supported playback modes and per-player volume. NetEase Cloud Music can use its desktop playback controls when Windows has no media session. Open the player to seek within a track. An ambiguous audio session disables the volume slider. Open the mixer to mute individual apps.
 
 Choose Liquid under Appearance to reveal Glass resolution. The default 25% scales the backdrop only. Select 33.3% for the original detail or 20% and 16.7% to reduce rendering work. Choose per-app wheel behavior under Scrolling. Add Device charge under Bar and enable low battery warnings in Notifications. Connected devices must expose battery data. These features build on [basarersek/smooth](https://github.com/basarersek/smooth) and Smooth U.
 
+Brightness and volume sliders in Quick settings show the percentage directly on the track and switch text colour across the fill edge, with no separate background badge.
+
 ## Date and keyboard
 
 Under Settings → General → Date, choose the weekday, DD/MM/YY, MM/DD/YY or YYYY/MM/DD format. The date and time share a text baseline. Click the language badge beside the clock to select a keyboard, or the input mode to toggle it when supported. The last valid mode stays visible while the foreground app is briefly busy; a sustained failure clears it.
+
+## Home calendar and wheel
+
+In month view each date shows the first event title below its number, with dots for extra events. The text button beside the month heading toggles titles, and the month chevron follows the expanded state. Make-up workdays from holiday feeds are shown as "调休" in the date cell and agenda list.
+
+When event titles are enabled, the Chinese interface shows the lunar date under dates without an event, holiday or solar term; those labels take precedence over the lunar date. Month view reserves six week rows so the panel height stays fixed. Unused rows expand the list above, and the list compresses first on short screens so the calendar footer remains visible.
+
+The wheel scrolls the list while the pointer is over it and changes the month or week while over the calendar. It has no effect over the player, timer, heading or other home areas.
 
 ## Desktop music
 

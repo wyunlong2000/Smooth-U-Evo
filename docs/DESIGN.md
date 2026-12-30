@@ -91,6 +91,21 @@ Icons are taken straight from the files they are in. The usual way, `IShellItemI
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
 A program with no icon in its file is asked for the one its window shows.
 
+## Home calendar
+
+`core/lunar.rs` converts Gregorian dates across the 1901–2100 lunar-year table into the Chinese lunar calendar without Windows APIs. The
+home view shows the lunar day, or the month name on the first day of a lunar month, under a date only in the Chinese interface and only
+when no event, holiday or solar term label takes that place; turning event titles off hides both. Event labels come from the same agenda
+data as the agenda list, and make-up workdays use the short label "调休".
+
+Home wheel events are routed by the pointer's position in the page. The list body scrolls only while the pointer is inside its viewport;
+the calendar turns one month or week per wheel notch, matching the arrow buttons and accumulating partial high-resolution wheel steps.
+Other home areas ignore the wheel, while other pages keep page-wide scrolling.
+
+In month view the panel reserves the height of six week rows. Rows not used by a shorter month are added to the list viewport above,
+keeping the panel and agenda footer fixed. When the screen cannot fit that height, the list shrinks first so the calendar footer remains
+visible.
+
 ## The loop
 
 ```
