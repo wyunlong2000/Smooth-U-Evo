@@ -108,12 +108,7 @@ impl App {
     }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
-        let pos = (sx, sy);
-        self.last = pos;
-        if self.switch_cursor.is_some() && pointer_moved(&mut self.switch_cursor, pos) && matches!(self.hover, Some((_, Slot::Sheet, _))) {
-            // Re-evaluate hover if a synthetic move already cached the spot under the still cursor.
-            self.hover = None;
-        }
+        self.last = (sx, sy);
         if matches!(self.grab, Grab::Window) {
             return self.haul();
         }
@@ -276,15 +271,6 @@ impl App {
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
-        // Pointing chooses in the switcher only after the cursor has moved.
-        if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
-            if self.switch_cursor.is_none() {
-                if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
-                    self.st.selected = i;
-                    self.dirty |= topic::VIEW;
-                }
-            }
-        }
         self.previews(hit, spot.map(|s| (s.act, s.tip)));
     }
 
@@ -1569,17 +1555,6 @@ fn answer(open: Option<(&What, isize)>, key: &What, here: isize, any: bool) -> A
     }
 }
 
-fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
-    match *origin {
-        Some(start) if (at.0 - start.0).abs().max((at.1 - start.1).abs()) <= 4 => false,
-        Some(_) => {
-            *origin = None;
-            true
-        }
-        None => true,
-    }
-}
-
 /// 点击底栏后是否应关闭仍然打开的面板。
 fn dismisses_panel(st: &State, slot: Slot, before: Option<&What>, after: Option<&What>, menu: bool, soft: bool) -> bool {
     let Some(panel) = before else { return false };
@@ -1616,17 +1591,6 @@ mod tests {
         assert_eq!(answer(Some((&home, 1)), &start, 2, true), Answer::Move);
         assert_eq!(answer(Some((&start, 1)), &clips, 1, false), Answer::Open);
         assert_eq!(answer(Some((&clips, 1)), &clips, 2, false), Answer::Move);
-    }
-
-    #[test]
-    fn switcher_ignores_still_cursor_until_it_moves() {
-        let mut origin = Some((500, 300));
-        assert!(!pointer_moved(&mut origin, (500, 300)));
-        assert!(!pointer_moved(&mut origin, (504, 297)));
-        assert_eq!(origin, Some((500, 300)));
-        assert!(pointer_moved(&mut origin, (505, 300)));
-        assert_eq!(origin, None);
-        assert!(pointer_moved(&mut origin, (500, 300)));
     }
 
     #[test]

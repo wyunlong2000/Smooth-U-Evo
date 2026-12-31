@@ -65,7 +65,6 @@ pub fn draw(ui: &mut Ui) {
         }
         let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
-        s.glow = None;
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
         ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
         t.cut_left(7.0);
@@ -111,6 +110,32 @@ mod tests {
         })
         .unwrap();
         assert_eq!(shown, [1, 2]);
+    }
+
+    #[test]
+    fn tiles_can_be_pointed_at_without_moving_the_selection() {
+        use windows::Win32::System::WinRT::*;
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for hwnd in [1, 2] {
+            st.wins.push(smooth_platform::wins::Win { hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized: false, monitor: 0 });
+            st.switch.push(hwnd);
+        }
+        st.selected = 1;
+        let ctx = Ctx { flat: false, apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let (w, h) = size(&st, ctx);
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, |p| {
+            p.inner(rect(0.0, 0.0, w, h), |p| {
+                let mut ui = Ui::new(p, &st, &st.pal, ctx);
+                draw(&mut ui);
+                assert!(ui.out.spots.iter().all(|s| s.glow.is_some() && matches!(s.act, Act::Window(_))), "every tile should light up when pointed at");
+                assert_eq!(ui.out.ring.map(|r| r.0), Some(ui.out.spots[1].r), "the selection stays where the keyboard put it");
+            })
+        })
+        .unwrap();
     }
 
     #[test]
