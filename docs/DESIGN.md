@@ -256,10 +256,11 @@ callback and a capped 32-pixel image. On startup, a missing icon becomes a click
 identity still match; a live registration replaces its proxy. Pinned icons also fall back to Windows' `NotifyIconSettings` history when
 the snapshot is missing.
 
-The chevron at the end of the tray island opens `What::Tray`, and Win+B focuses the same panel. The first page lays out every
-background icon, while `What::TrayPins` shows the pin switches in the same floating surface. Alerts are timed independently for each
-program with a 450 ms step. A cached visible bitmap keeps blank animation frames from hiding an alerting icon, and activating the
-program clears its alert. While a panel that shows all tray icons is open, alert timers include unpinned icons too.
+The chevron at the end of the tray island opens `What::Tray`, and Win+B focuses the same panel. The chevron turns a half circle
+while that panel is open. The first page lays out the background icons that are not pinned to the bar, while `What::TrayPins`
+shows the pin switches for all of them in the same floating surface. Alerts are timed independently for each program with a
+450 ms step. A cached visible bitmap keeps blank animation frames from hiding an alerting icon, and activating the program
+clears its alert. While a panel that shows all tray icons is open, alert timers include unpinned icons too.
 
 ## Limits and faces
 

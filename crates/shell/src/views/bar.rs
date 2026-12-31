@@ -278,7 +278,9 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     f.add(30.0, |ui, r| {
         let q = r.center(30.0, 30.0);
         let glyph = if st.cfg.bar.edge == Edge::Bottom { g::UP } else { g::DOWN };
-        ui.p.icon(glyph, q, 12.0, ui.c.dim);
+        // A sprite, so the compositor can turn it while the panel is open.
+        let col = ui.c.dim;
+        ui.out.sprites.push(Sprite { key: TRAY_ARROW.into(), r: q, draw: Drawn::Glyph(glyph, 12.0, col), magnify: false });
         let s = ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Tray));
         s.tip = Some(tr("In the background").into());
     });

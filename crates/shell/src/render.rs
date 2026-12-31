@@ -583,6 +583,8 @@ fn the_tray_panel_shows_every_background_icon() -> Result<()> {
         icon.image = Some(Arc::new(Pixels { w: 1, h: 1, bgra: vec![255; 4] }));
         st.tray.push(icon);
     }
+    st.cfg.bar.toggle_tray_pin("app:t:0");
+    st.cfg.bar.toggle_tray_pin("app:t:7");
     let ctx = Ctx { flat: false, apps: 10, monitor: 1, w: 1920., h: 1080. };
     let (w, h) = views::size(&st, &gfx.shared, ctx, &What::Tray);
     gfx.offscreen(640, 900, 1., |p| {
@@ -591,7 +593,9 @@ fn the_tray_panel_shows_every_background_icon() -> Result<()> {
         assert!(out.body.is_some(), "the icon grid should be a body");
         let mut ui = Ui::new(p, &st, &st.pal, ctx);
         views::body(&mut ui, &What::Tray);
-        assert_eq!(ui.out.spots.iter().filter(|s| matches!(s.act, Act::Tray(_))).count(), 10);
+        let labels: Vec<_> = ui.out.spots.iter().filter(|s| matches!(s.act, Act::Tray(_))).map(|s| s.label.as_str()).collect();
+        assert_eq!(labels.len(), 8);
+        assert!(!labels.contains(&"Icon 0") && !labels.contains(&"Icon 7"), "pinned icons already on the bar");
     })?;
     gfx.offscreen(640, 900, 1., |p| {
         let (w, h) = views::size(&st, &gfx.shared, ctx, &What::TrayPins);

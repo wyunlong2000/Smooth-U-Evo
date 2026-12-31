@@ -20,6 +20,11 @@ fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
 }
 
+/// Background icons: the tray icons the bar does not show, since they are not pinned to it.
+fn background(st: &State) -> Vec<usize> {
+    st.tray.iter().enumerate().filter(|(_, i)| i.available() && !st.cfg.bar.tray_pins.contains(&i.pin_key)).map(|(i, _)| i).collect()
+}
+
 /// 优先显示托盘提示；重注册缺少提示时使用已安装应用名或程序文件名。
 fn tray_label(st: &State, i: usize) -> String {
     let icon = &st.tray[i];
@@ -71,14 +76,14 @@ fn tray_heading(ui: &mut Ui, mut heading: Rect, pins: What) {
 
 /// Size of the floating panel of all icons in the background.
 pub fn tray_panel_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let rows = tray(st).len().div_ceil(TRAY_COLS).max(1) as f32;
+    let rows = background(st).len().div_ceil(TRAY_COLS).max(1) as f32;
     (W, (PAD * 2.0 + 28.0 + rows * 42.0).min(ctx.h - 90.0))
 }
 
 pub fn tray_panel_draw(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
     tray_heading(ui, a.cut_top(28.0).inset(4.0, 0.0), What::TrayPins);
-    let n = tray(ui.st).len();
+    let n = background(ui.st).len();
     if n == 0 {
         ui.center(tr("No tray icons"), a, 13.0, 400, ui.c.dim);
     } else {
@@ -88,7 +93,7 @@ pub fn tray_panel_draw(ui: &mut Ui) {
 
 pub fn tray_panel_body(ui: &mut Ui) {
     let mut a = ui.p.area();
-    for row in tray(ui.st).chunks(TRAY_COLS) {
+    for row in background(ui.st).chunks(TRAY_COLS) {
         for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
             tray_icon(ui, *i, r.center(38.0, 38.0));
         }
@@ -173,7 +178,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
-            let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
+            let n = background(st).len().div_ceil(TRAY_COLS) as f32;
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
@@ -335,7 +340,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     } else {
         shortcuts(ui, tiles);
     }
-    let icons = tray(st);
+    let icons = background(st);
     if !icons.is_empty() {
         tray_heading(ui, a.cut_top(28.0).inset(4.0, 0.0), What::Quick(Quick::Tray));
         for row in icons.chunks(TRAY_COLS) {
@@ -626,8 +631,14 @@ mod tests {
             })
             .collect();
         assert_eq!(tray_panel_size(&st, ctx), (W, PAD * 2.0 + 28.0 + 2.0 * 42.0));
+        // Icons pinned to the bar are left out of the background panel, while the pin list still offers all of them.
+        for i in 0..=TRAY_COLS {
+            st.cfg.bar.toggle_tray_pin(&format!("app:t:{i}"));
+        }
+        assert_eq!(background(&st).len(), TRAY_COLS - 1);
+        assert_eq!(tray_panel_size(&st, ctx), (W, PAD * 2.0 + 28.0 + 42.0));
+        assert_eq!(tray_pins_panel_size(&st, ctx).1, 500.0);
         let short = Ctx { h: 150.0, ..ctx };
         assert_eq!(tray_panel_size(&st, short).1, 60.0);
-        assert_eq!(tray_pins_panel_size(&st, ctx).1, 500.0);
     }
 }

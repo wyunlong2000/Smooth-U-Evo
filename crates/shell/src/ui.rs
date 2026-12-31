@@ -129,6 +129,9 @@ pub struct Spot {
     pub pic: Option<String>,
 }
 
+/// Key of the chevron at the end of the tray island, which turns while its panel is open.
+pub const TRAY_ARROW: &str = "tray:arrow";
+
 /// A picture that keeps its identity between redraws, so it can glide to its new place.
 #[derive(Clone)]
 pub struct Sprite {
@@ -146,6 +149,8 @@ pub enum Drawn {
     Dot(Color),
     /// The mark of Start.
     Mark,
+    /// A glyph of the icon font, centred in the picture.
+    Glyph(char, f32, Color),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -154,6 +159,7 @@ impl PartialEq for Drawn {
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Glyph(a, x, c), Drawn::Glyph(b, y, d)) => a == b && x == y && c == d,
             _ => false,
         }
     }
@@ -508,6 +514,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => icon(p, c, b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Glyph(ch, size, col) => p.icon(*ch, r, *size, *col),
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let s = r.h * 0.285;

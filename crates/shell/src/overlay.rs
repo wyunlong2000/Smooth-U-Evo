@@ -503,6 +503,8 @@ impl Overlay {
         let dock = self.dock_out(st);
 
         let mut old = std::mem::take(&mut self.bar);
+        let start_open = panel.as_ref().is_some_and(|p| p.what == What::Start);
+        let tray_open = panel.as_ref().is_some_and(|p| matches!(p.what, What::Tray | What::TrayPins));
         for (i, r) in &places {
             let what = panel.as_ref().map(|p| &p.what).filter(|w| grows_from(st, w) == Some(*i)).cloned().unwrap_or(if compact && *i == Island::Status { What::Compact } else { What::Island(*i) });
             match old.iter().position(|b| b.0 == *i) {
@@ -527,12 +529,15 @@ impl Overlay {
                         }
                     }
                     if *i == Island::Apps {
-                        s.each(&cx, |cx, page, _| page.turn(cx, panel.as_ref().is_some_and(|p| p.what == What::Start)))?;
+                        s.each(&cx, |cx, page, _| page.turn(cx, start_open))?;
+                    }
+                    if *i == Island::Tray {
+                        s.each(&cx, |cx, page, _| page.turn_arrow(cx, tray_open))?;
                     }
                     self.bar.push((*i, s));
                 }
                 None => {
-                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge, dock)?;
+                    let mut s = Surface::new(&cx, &self.style, size, &what, *r, edge, dock)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -540,6 +545,9 @@ impl Overlay {
                         s.glass.show()?;
                     } else {
                         s.glass.pop_in(px(*r, self.scale).center_point(), motion.popover(), motion.panel())?;
+                    }
+                    if *i == Island::Tray {
+                        s.each(&cx, |cx, page, _| page.turn_arrow(cx, tray_open))?;
                     }
                     self.carriers.push((*i, c));
                     self.bar.push((*i, s));

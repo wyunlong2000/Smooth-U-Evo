@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, Tab, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Rows, Spot, Sprite, Ui, WheelZone};
+use crate::ui::{draw_sprite, Ctx, Drawn, Out, Rows, Spot, Sprite, Ui, WheelZone, TRAY_ARROW};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::orb::Turn;
@@ -335,6 +335,7 @@ pub struct Page {
     gone: Vec<Gone>,
     settings: bool,
     turned: bool,
+    arrow_turned: bool,
     mixed: Option<Instant>,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
@@ -373,6 +374,7 @@ impl Page {
             gone: vec![],
             settings: false,
             turned: false,
+            arrow_turned: false,
             mixed: None,
             held: None,
             grown: None,
@@ -650,8 +652,8 @@ impl Page {
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
                     if fresh {
-                        // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if s.draw == Drawn::Mark { r.h / 2.0 } else { self.ground(cx, r.h) };
+                        // It stands on the edge of the screen; the mark and the tray chevron turn around their middle.
+                        let ground = if matches!(s.draw, Drawn::Mark | Drawn::Glyph(..)) { r.h / 2.0 } else { self.ground(cx, r.h) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
@@ -747,6 +749,16 @@ impl Page {
         }
         match self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark).and_then(|l| l.pic.as_ref()) {
             Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 90.0 } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
+            None => Ok(()),
+        }
+    }
+    /// The tray chevron points the other way while its panel is open.
+    pub fn turn_arrow(&mut self, cx: &Cx, on: bool) -> Result<()> {
+        if std::mem::replace(&mut self.arrow_turned, on) == on {
+            return Ok(());
+        }
+        match self.sprites.get(TRAY_ARROW).and_then(|l| l.pic.as_ref()) {
+            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 180.0 } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
             None => Ok(()),
         }
     }
