@@ -585,6 +585,11 @@ impl Overlay {
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
                 w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                What::Tray | What::TrayPins => {
+                    // The tray island grows and shrinks with its pins; keep the panel over it, or where it was when the last pin goes.
+                    let source = places.iter().find(|p| p.0 == Island::Tray).map_or(p.from, |p| p.1);
+                    layout::above(st, cx.ctx, source, s, 10.0)
+                }
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -1154,6 +1159,8 @@ mod tests {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
             }
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
+            assert_eq!(grows_from(&st, &What::Tray), None);
+            assert_eq!(grows_from(&st, &What::TrayPins), None);
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
     }

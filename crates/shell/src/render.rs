@@ -198,7 +198,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
-        "tray-quick" | "tray-pins" | "tray-bar" => {
+        "tray-quick" | "tray-pins" | "tray-bar" | "tray-panel" | "tray-panel-pins" => {
             for (id, label) in [
                 ("Microsoft.Windows.Explorer", "Explorer"),
                 (r"C:\Windows\System32\notepad.exe", "Notepad"),
@@ -227,6 +227,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     return Some(vec![]);
                 }
                 "tray-quick" => What::Quick(Quick::Main),
+                "tray-panel" => What::Tray,
+                "tray-panel-pins" => What::TrayPins,
                 _ => What::Quick(Quick::Tray),
             }
         }
@@ -563,6 +565,41 @@ fn player_and_about_controls() -> Result<()> {
         for (other, b) in &buttons {
             assert!(*other == repo.as_str() || b.right() <= r.x || r.right() <= b.x);
         }
+    })?;
+    Ok(())
+}
+
+#[test]
+fn the_tray_panel_shows_every_background_icon() -> Result<()> {
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue =
+        unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+    let gfx = Gfx::new()?;
+    let mut st = demo(false, None, None);
+    for i in 0..10 {
+        let mut icon = os::tray::Icon::default();
+        icon.tip = format!("Icon {i}");
+        icon.pin_key = format!("app:t:{i}");
+        icon.image = Some(Arc::new(Pixels { w: 1, h: 1, bgra: vec![255; 4] }));
+        st.tray.push(icon);
+    }
+    let ctx = Ctx { flat: false, apps: 10, monitor: 1, w: 1920., h: 1080. };
+    let (w, h) = views::size(&st, &gfx.shared, ctx, &What::Tray);
+    gfx.offscreen(640, 900, 1., |p| {
+        let out = view(p, &st, ctx, &What::Tray, rect(0., 0., w, h));
+        assert!(out.spots.iter().any(|s| matches!(&s.act, Act::Open(What::TrayPins))), "pin button missing");
+        assert!(out.body.is_some(), "the icon grid should be a body");
+        let mut ui = Ui::new(p, &st, &st.pal, ctx);
+        views::body(&mut ui, &What::Tray);
+        assert_eq!(ui.out.spots.iter().filter(|s| matches!(s.act, Act::Tray(_))).count(), 10);
+    })?;
+    gfx.offscreen(640, 900, 1., |p| {
+        let (w, h) = views::size(&st, &gfx.shared, ctx, &What::TrayPins);
+        let out = view(p, &st, ctx, &What::TrayPins, rect(0., 0., w, h));
+        assert!(out.spots.iter().any(|s| matches!(&s.act, Act::Open(What::Tray))), "back to the grid missing");
+        let mut ui = Ui::new(p, &st, &st.pal, ctx);
+        views::body(&mut ui, &What::TrayPins);
+        assert_eq!(ui.out.spots.iter().filter(|s| matches!(s.role, Role::Toggle(_))).count(), 10);
     })?;
     Ok(())
 }

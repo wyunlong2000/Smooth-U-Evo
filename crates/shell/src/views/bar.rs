@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
+use smooth_core::config::{Ai, Count, Detail, DiskShows, Edge, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{chinese, plural, span, tr};
@@ -261,7 +261,8 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     if pins.is_empty() {
         return;
     }
-    let slots = ((ctx.w * 0.18 / 32.0) as usize).max(2);
+    // The button at the end opens the panel of all icons in the background.
+    let slots = (((ctx.w * 0.18 - 30.0) / 32.0) as usize).max(2);
     let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
     f.gap(5.0);
     for &i in &pins[..visible] {
@@ -271,9 +272,16 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(36.0, |ui, r| {
             let q = r.center(36.0, 32.0);
             ui.center(&format!("+{}", pins.len() - visible), q, 12.0, 600, ui.c.dim);
-            ui.spot(q, tr("In the background"), 11.0, Act::Open(What::Quick(Quick::Main)));
+            ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Tray));
         });
     }
+    f.add(30.0, |ui, r| {
+        let q = r.center(30.0, 30.0);
+        let glyph = if st.cfg.bar.edge == Edge::Bottom { g::UP } else { g::DOWN };
+        ui.p.icon(glyph, q, 12.0, ui.c.dim);
+        let s = ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Tray));
+        s.tip = Some(tr("In the background").into());
+    });
     f.gap(5.0);
 }
 
@@ -904,5 +912,21 @@ mod tests {
         let full = size(&st, &sh, ctx, Island::Status);
         st.input.mode = None;
         assert_eq!(size(&st, &sh, ctx, Island::Status), full);
+    }
+
+    #[test]
+    fn the_tray_island_keeps_a_button_for_the_background_icons() {
+        use super::*;
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let ctx = Ctx { flat: false, apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        st.cfg.bar.toggle_tray_pin("app:chat:1");
+        assert_eq!(size(&st, &sh, ctx, Island::Tray).0, 0.0, "no icon, no island");
+        let mut icon = smooth_platform::tray::Icon::default();
+        icon.pin_key = "app:chat:1".into();
+        icon.image = Some(smooth_platform::image::Pixels { w: 1, h: 1, bgra: vec![255; 4] }.into());
+        st.tray.push(icon);
+        assert_eq!(size(&st, &sh, ctx, Island::Tray).0, 5.0 + 32.0 + 30.0 + 5.0);
     }
 }

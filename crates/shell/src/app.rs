@@ -768,7 +768,7 @@ impl App {
             Tick::TrayClick => {
                 self.tray_click = None;
                 let ours = self.screens.iter().any(|s| s.input == wins::foreground());
-                if !ours && !self.soft && self.tray_menu.is_none() && self.panel().is_some_and(|p| matches!(p, What::Quick(_))) {
+                if !ours && !self.soft && self.tray_menu.is_none() && self.panel().is_some_and(|p| matches!(p, What::Quick(_) | What::Tray)) {
                     self.close(false);
                 }
             }
@@ -1023,7 +1023,7 @@ impl App {
     }
     /// 是否有打开的面板正在显示全部托盘图标。
     fn shows_all_tray(&self) -> bool {
-        self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Quick(Quick::Main) | What::Quick(Quick::Tray)))
+        self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Quick(Quick::Main) | What::Quick(Quick::Tray) | What::Tray))
     }
     /// 判断指定程序是否已有窗口位于前台。
     fn program_is_active(&self, pid: u32, exe: &str) -> bool {
@@ -1924,6 +1924,7 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
+            What::Tray | What::TrayPins => Island::Tray,
             What::Clock | What::Weather | What::Quick(_) => Island::Status,
             What::Start => Island::Apps,
             What::Windows(_) => Island::Apps,
@@ -1932,7 +1933,8 @@ impl App {
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
-                return s.island(island).or_else(|| s.island(Island::Pill));
+                let fallback = if island == Island::Tray { Island::Status } else { Island::Pill };
+                return s.island(island).or_else(|| s.island(fallback));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
@@ -2209,7 +2211,7 @@ impl App {
     }
     /// Whether the tray icons are shown in a panel, which has the keyboard. On the bar they leave it where it is.
     fn tray_in_panel(&self) -> bool {
-        self.panel() == Some(&What::Quick(Quick::Main))
+        matches!(self.panel(), Some(What::Quick(Quick::Main) | What::Tray))
     }
     /// A tray app can only take focus for its menu if the foreground app grants it. Until the menu is gone the bar stays
     /// below it.

@@ -60,6 +60,79 @@ pub(super) fn tray_picture(ui: &mut Ui, i: usize, r: Rect) {
     }
     ui.picture(&IconRef::File(format!("tray:{i}")), r);
 }
+
+/// Heading of the background icons, with the button that leads to their pin switches.
+fn tray_heading(ui: &mut Ui, mut heading: Rect, pins: What) {
+    let label = tr("Pin icons");
+    let width = ui.p.measure(label, 13.0, 600) + 40.0;
+    ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(pins));
+    ui.text(tr("In the background"), heading, 12.5, 600, ui.c.dim);
+}
+
+/// Size of the floating panel of all icons in the background.
+pub fn tray_panel_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let rows = tray(st).len().div_ceil(TRAY_COLS).max(1) as f32;
+    (W, (PAD * 2.0 + 28.0 + rows * 42.0).min(ctx.h - 90.0))
+}
+
+pub fn tray_panel_draw(ui: &mut Ui) {
+    let mut a = ui.p.area().inset(PAD, PAD);
+    tray_heading(ui, a.cut_top(28.0).inset(4.0, 0.0), What::TrayPins);
+    let n = tray(ui.st).len();
+    if n == 0 {
+        ui.center(tr("No tray icons"), a, 13.0, 400, ui.c.dim);
+    } else {
+        ui.out.body = Some((a, n.div_ceil(TRAY_COLS) as f32 * 42.0));
+    }
+}
+
+pub fn tray_panel_body(ui: &mut Ui) {
+    let mut a = ui.p.area();
+    for row in tray(ui.st).chunks(TRAY_COLS) {
+        for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
+            tray_icon(ui, *i, r.center(38.0, 38.0));
+        }
+    }
+}
+
+/// Size of the floating pin list, the same size as its Quick settings page.
+pub fn tray_pins_panel_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let rows = tray(st).len().max(1) as f32;
+    (W, (PAD * 2.0 + 48.0 + rows * 46.0).min(500.0).min(ctx.h - 90.0))
+}
+
+pub fn tray_pins_panel_draw(ui: &mut Ui) {
+    let mut a = ui.p.area().inset(PAD, PAD);
+    head_to(ui, &mut a, tr("Show on the bar"), None, Act::Open(What::Tray));
+    let n = tray(ui.st).len();
+    if n == 0 {
+        ui.center(tr("No tray icons"), a, 13.0, 400, ui.c.dim);
+    } else {
+        ui.out.body = Some((a, n as f32 * 46.0));
+    }
+}
+
+pub fn tray_pins_panel_body(ui: &mut Ui) {
+    tray_rows(ui, ui.p.area());
+}
+
+/// One row of the pin list: the icon, its name and the switch that keeps it on the bar.
+fn tray_rows(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    for i in tray(st) {
+        let r = a.cut_top(46.0).inset(0.0, 2.0);
+        let key = st.tray[i].pin_key.clone();
+        let label = tray_label(st, i);
+        let on = st.cfg.bar.tray_pins.contains(&key);
+        ui.p.fill(r, 13.0, c.card);
+        ui.toggle(r, 12.0, 13.0, on, &label, toggle_pin(key));
+        let mut row = r.inset(12.0, 0.0);
+        tray_picture(ui, i, row.cut_left(22.0).center(16.0, 16.0));
+        row.cut_left(10.0);
+        row.cut_right(54.0);
+        ui.text(&label, row, 13.0, 500, c.text);
+    }
+}
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
 }
@@ -138,9 +211,13 @@ pub fn draw(ui: &mut Ui, q: Quick) {
 }
 
 fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
+    head_to(ui, a, title, switch, Act::Open(What::Quick(Quick::Main)));
+}
+
+fn head_to(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>, back: Act) {
     let mut h = a.cut_top(36.0);
     a.cut_top(12.0);
-    ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::Open(What::Quick(Quick::Main)));
+    ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), back);
     h.cut_left(8.0);
     if let Some((on, act)) = switch {
         ui.toggle(h.cut_right(46.0), 0.0, 12.0, on, title, act);
@@ -260,11 +337,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     }
     let icons = tray(st);
     if !icons.is_empty() {
-        let mut heading = a.cut_top(28.0).inset(4.0, 0.0);
-        let label = tr("Pin icons");
-        let width = ui.p.measure(label, 13.0, 600) + 40.0;
-        ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
-        ui.text(tr("In the background"), heading, 12.5, 600, c.dim);
+        tray_heading(ui, a.cut_top(28.0).inset(4.0, 0.0), What::Quick(Quick::Tray));
         for row in icons.chunks(TRAY_COLS) {
             for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
                 tray_icon(ui, *i, r.center(38.0, 38.0));
@@ -419,21 +492,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     match q {
-        Quick::Tray => {
-            for i in tray(st) {
-                let r = a.cut_top(46.0).inset(0.0, 2.0);
-                let key = st.tray[i].pin_key.clone();
-                let label = tray_label(st, i);
-                let on = st.cfg.bar.tray_pins.contains(&key);
-                ui.p.fill(r, 13.0, c.card);
-                ui.toggle(r, 12.0, 13.0, on, &label, toggle_pin(key));
-                let mut row = r.inset(12.0, 0.0);
-                tray_picture(ui, i, row.cut_left(22.0).center(16.0, 16.0));
-                row.cut_left(10.0);
-                row.cut_right(54.0);
-                ui.text(&label, row, 13.0, 500, c.text);
-            }
-        }
+        Quick::Tray => tray_rows(ui, a),
         Quick::Wifi => {
             for w in &st.net.networks {
                 let r = a.cut_top(48.0).inset(0.0, 2.0);
@@ -549,5 +608,26 @@ mod tests {
         st.sound.sessions = vec![smooth_platform::audio::Session { exe: String::new(), volume: 0.5, muted: false, playing: true }; 10];
         assert_eq!(size(&st, ctx, Quick::Main), closed);
         assert_eq!(session_height(&st), 560.0);
+    }
+
+    #[test]
+    fn tray_panel_size_follows_the_number_of_icons() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let ctx = Ctx { flat: false, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        assert_eq!(tray_panel_size(&st, ctx), (W, PAD * 2.0 + 28.0 + 42.0));
+        assert_eq!(tray_pins_panel_size(&st, ctx), (W, PAD * 2.0 + 48.0 + 46.0));
+        st.tray = (0..TRAY_COLS * 2)
+            .map(|i| {
+                let mut icon = smooth_platform::tray::Icon::default();
+                icon.pin_key = format!("app:t:{i}");
+                icon.image = Some(smooth_platform::image::Pixels { w: 1, h: 1, bgra: vec![255; 4] }.into());
+                icon
+            })
+            .collect();
+        assert_eq!(tray_panel_size(&st, ctx), (W, PAD * 2.0 + 28.0 + 2.0 * 42.0));
+        let short = Ctx { h: 150.0, ..ctx };
+        assert_eq!(tray_panel_size(&st, short).1, 60.0);
+        assert_eq!(tray_pins_panel_size(&st, ctx).1, 500.0);
     }
 }

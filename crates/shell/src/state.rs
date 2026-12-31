@@ -39,6 +39,10 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// Every icon in the background, floating above the tray island.
+    Tray,
+    /// Which of them stay on the bar, in the same floating panel.
+    TrayPins,
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
