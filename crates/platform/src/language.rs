@@ -52,11 +52,23 @@ fn locale(language: u16, field: u32) -> String {
     util::text(&buf)
 }
 
+/// 为简体中文输入法生成状态栏短标识，第三方输入法优先使用自身名称首字。
+fn simplified_badge(description: &str) -> String {
+    let lower = description.to_lowercase();
+    let microsoft = description.contains("微软") || lower.contains("microsoft");
+    if microsoft && (description.contains("拼音") || lower.contains("pinyin")) {
+        return "拼".into();
+    }
+    if microsoft && (description.contains("五笔") || lower.contains("wubi")) {
+        return "五".into();
+    }
+    description.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "简".into())
+}
+
 fn keyboard(key: Key, description: String) -> Keyboard {
     let id = key.language;
     let badge = match id {
-        0x0804 | 0x1004 if description.contains("拼音") || description.to_lowercase().contains("pinyin") => "拼".into(),
-        0x0804 | 0x1004 => "简".into(),
+        0x0804 | 0x1004 => simplified_badge(&description),
         0x0404 | 0x0c04 | 0x1404 => "繁".into(),
         0x0411 => "日".into(),
         0x0412 => "한".into(),
@@ -243,12 +255,34 @@ fn ime_mode(h: HWND, lang: u16, toggle: bool) -> Mode {
     }))
 }
 
-fn active_profile(manager: Option<&ITfInputProcessorProfileMgr>) -> GUID {
-    let mut p = TF_INPUTPROCESSORPROFILE::default();
-    if let Some(m) = manager {
-        let _ = unsafe { m.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut p) };
+/// 在新的单线程公寓中读取当前激活的 TSF 输入法配置。
+///
+/// TSF 的活动配置与线程绑定，长期运行的线程会保留启动时的旧配置；
+/// 每次读取使用短生命周期线程，才能跟随前台窗口的输入法切换。
+fn active_profile() -> GUID {
+    let (tx, rx) = channel();
+    let spawned = std::thread::Builder::new().name("input profile".into()).stack_size(512 * 1024).spawn(move || {
+        let profile = unsafe {
+            let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+            let profile = {
+                let manager = CoCreateInstance::<_, ITfInputProcessorProfileMgr>(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER).ok();
+                let mut p = TF_INPUTPROCESSORPROFILE::default();
+                if let Some(m) = manager.as_ref() {
+                    let _ = m.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut p);
+                }
+                p.guidProfile
+            };
+            if initialized {
+                CoUninitialize();
+            }
+            profile
+        };
+        let _ = tx.send(profile);
+    });
+    if spawned.is_err() {
+        return GUID::zeroed();
     }
-    p.guidProfile
+    rx.recv_timeout(Duration::from_millis(500)).unwrap_or_else(|_| GUID::zeroed())
 }
 
 fn choose(m: Option<&ITfInputProcessorProfileMgr>, h: HWND, key: Key, choices: &[Keyboard]) -> bool {
@@ -262,14 +296,14 @@ fn choose(m: Option<&ITfInputProcessorProfileMgr>, h: HWND, key: Key, choices: &
             let _ = SendMessageTimeoutW(h, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(key.layout), SMTO_ABORTIFHUNG, 160, None);
         }
     }
-    if key.service != GUID::zeroed() && unsafe { GetForegroundWindow() } == h && (layout(h) as u16 != key.language || active_profile(m) != key.profile) {
+    if key.service != GUID::zeroed() && unsafe { GetForegroundWindow() } == h && (layout(h) as u16 != key.language || active_profile() != key.profile) {
         if let Some(m) = m {
             let flags = TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE;
             let _ = unsafe { m.ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, key.language, &key.service, &key.profile, HKL::default(), flags) };
         }
     }
     std::thread::sleep(Duration::from_millis(80));
-    selected(choices, layout(h), active_profile(m)).is_some_and(|k| k.key == key)
+    selected(choices, layout(h), active_profile()).is_some_and(|k| k.key == key)
 }
 
 pub fn start(post: Post<Event>) -> Sender<Cmd> {
@@ -338,7 +372,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 choices = list(m);
                 refresh = Instant::now() + Duration::from_secs(15);
             }
-            let active = selected(&choices, current, active_profile(m)).cloned().unwrap_or_else(|| plain(current));
+            let active = selected(&choices, current, active_profile()).cloned().unwrap_or_else(|| plain(current));
             let mode = settled(last.mode, ime_mode(h, current as u16, false), &mut misses);
             if last.active != active || last.mode != mode || last.choices != choices {
                 last = Status { active, mode, choices: choices.clone() };
@@ -380,5 +414,14 @@ mod tests {
         assert_eq!(selected(&choices, 0x8040804, GUID::from_u128(2)), Some(&choices[1]));
         assert_eq!(selected(&choices, 0x04090409, GUID::from_u128(2)), Some(&choices[2]));
         assert!(selected(&choices, 0x04110411, GUID::zeroed()).is_none());
+    }
+
+    #[test]
+    fn chinese_badges_distinguish_input_methods() {
+        let key = Key { language: 0x0804, ..Default::default() };
+        for (description, badge) in [("微软拼音", "拼"), ("Microsoft Pinyin", "拼"), ("微软五笔", "五"), ("豆包输入法", "豆"), ("搜狗拼音输入法", "搜"), ("QQ输入法", "Q"), ("", "简")]
+        {
+            assert_eq!(keyboard(key, description.into()).badge, badge);
+        }
     }
 }
