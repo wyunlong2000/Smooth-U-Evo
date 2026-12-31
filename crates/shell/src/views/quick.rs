@@ -46,21 +46,19 @@ pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     tray_picture(ui, i, q.center(16.0, 16.0));
 }
 
-/// A tray icon. A program that has something new shows a warm plate behind it and a red dot in the corner.
+/// 绘制托盘图标；有未查看提醒时按图标自身节奏显示与消失，并忽略应用发送的透明动画帧。
 pub(super) fn tray_picture(ui: &mut Ui, i: usize, r: Rect) {
     let alert = ui.st.tray_alert(i);
-    if alert.is_some() {
-        ui.p.fill(r.inset(-4.0, -4.0), 8.0, ui.c.warn.alpha(0.16));
+    if alert.is_some_and(|alert| !alert.lit(Instant::now())) {
+        return;
     }
-    ui.picture(&IconRef::File(format!("tray:{i}")), r);
-    if let Some(a) = alert {
-        if a.lit(Instant::now()) {
-            let d = 6.0;
-            let (x, y) = (r.right() - d * 0.45 + d / 2.0, r.y - d * 0.45 + d / 2.0);
-            ui.p.circle(x, y, d / 2.0 + 1.3, ui.c.solid);
-            ui.p.circle(x, y, d / 2.0, ui.c.bad);
+    if alert.is_some() {
+        if let Some(b) = ui.st.alert_tray_image(i) {
+            ui.picture_bitmap(&b, r);
+            return;
         }
     }
+    ui.picture(&IconRef::File(format!("tray:{i}")), r);
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)

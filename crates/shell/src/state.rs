@@ -353,11 +353,7 @@ pub struct Shot {
     pub away: bool,
 }
 
-/// How long a mark on a tray icon stays when nothing comes of it.
-pub const TRAY_ALERT_TTL: Duration = Duration::from_secs(30 * 60);
-/// How long a new mark blinks before it stays on.
-pub const TRAY_BLINK: Duration = Duration::from_secs(12);
-/// How long the mark is on, then off, while it blinks.
+/// 托盘图标提醒每次切换闪烁状态的间隔。
 pub const TRAY_BLINK_STEP: Duration = Duration::from_millis(450);
 
 /// Something new from a program that keeps a tray icon: who it is, and since when.
@@ -380,14 +376,10 @@ impl TrayAlert {
     fn matches(&self, i: &os::tray::Icon) -> bool {
         same_program(&self.exe, &i.exe) || (self.pid != 0 && i.pid != 0 && self.pid == i.pid && (self.exe.is_empty() || i.exe.is_empty()))
     }
-    /// Does it still count?
-    pub fn alive(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.since) < TRAY_ALERT_TTL
-    }
-    /// Is the mark shown at this moment? It blinks for a while, then stays on until it goes.
+    /// 判断图标在当前时刻是否处于亮状态。
     pub fn lit(&self, now: Instant) -> bool {
         let age = now.saturating_duration_since(self.since);
-        age >= TRAY_BLINK || (age.as_millis() / TRAY_BLINK_STEP.as_millis()).is_multiple_of(2)
+        (age.as_millis() / TRAY_BLINK_STEP.as_millis()).is_multiple_of(2)
     }
 }
 
@@ -475,6 +467,8 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
     /// Tray icons of programs that have something new for the user.
     pub tray_alerts: Vec<TrayAlert>,
+    /// 托盘图标最近一张可见图像，按图标标识缓存。
+    pub tray_pictures: HashMap<String, Rc<Bitmap>>,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -570,6 +564,7 @@ impl State {
             volume_until: None,
             tray: vec![],
             tray_alerts: vec![],
+            tray_pictures: HashMap::new(),
             weather: None,
             towns: vec![],
             events: vec![],
@@ -693,8 +688,19 @@ impl State {
     /// The alert on a tray icon at that place in the list, if its program has something new.
     pub fn tray_alert(&self, i: usize) -> Option<&TrayAlert> {
         let icon = self.tray.get(i)?;
-        let now = Instant::now();
-        self.tray_alerts.iter().find(|a| a.alive(now) && a.matches(icon))
+        self.tray_alerts.iter().find(|a| a.matches(icon))
+    }
+    /// 缓存托盘图标的最近一张可见图像；空白动画帧不会覆盖已有图像。
+    pub fn remember_tray_picture(&mut self, icon: &os::tray::Icon, image: &Rc<Bitmap>) {
+        if icon.image.as_ref().is_some_and(|p| p.has_visible_pixels()) {
+            self.tray_pictures.insert(icon.pin_key.clone(), image.clone());
+        }
+    }
+    /// 返回托盘图标在提醒期间应显示的缓存图像。
+    pub fn alert_tray_image(&self, i: usize) -> Option<Rc<Bitmap>> {
+        let icon = self.tray.get(i)?;
+        self.tray_alert(i)?;
+        self.tray_pictures.get(&icon.pin_key).cloned()
     }
     /// Mark the tray icons of a program as having something new. True if there was one to mark.
     pub fn alert_tray(&mut self, pid: u32, exe: &str, now: Instant) -> bool {
@@ -716,19 +722,16 @@ impl State {
         self.tray_alerts.retain(|a| !a.is(pid, &exe));
         self.tray_alerts.len() != before
     }
-    /// When the marks next change by themselves: a blink, or one going out.
-    pub fn tray_alerts_next(&self, now: Instant) -> Option<Duration> {
+    /// 返回托盘图标下一次切换闪烁状态需要等待的时间；`all_tray` 为真时包含全部托盘图标。
+    pub fn tray_alerts_next(&self, now: Instant, all_tray: bool) -> Option<Duration> {
+        let step = TRAY_BLINK_STEP.as_millis() as u64;
         self.tray_alerts
             .iter()
-            .filter(|a| a.alive(now))
+            .filter(|a| self.tray.iter().any(|i| i.available() && a.matches(i) && (all_tray || self.cfg.bar.tray_pins.contains(&i.pin_key))))
             .map(|a| {
                 let age = now.saturating_duration_since(a.since);
-                if age < TRAY_BLINK {
-                    let step = TRAY_BLINK_STEP.as_millis() as u64;
-                    Duration::from_millis((step - age.as_millis() as u64 % step).max(1))
-                } else {
-                    TRAY_ALERT_TTL.saturating_sub(age)
-                }
+                let left = step - age.as_millis() as u64 % step;
+                Duration::from_millis(left.max(1))
             })
             .min()
     }
@@ -900,6 +903,8 @@ mod tests {
             let mut i = os::tray::Icon::default();
             i.pid = pid;
             i.exe = exe.into();
+            i.pin_key = format!("app:{exe}:1");
+            i.image = Some(Pixels { w: 1, h: 1, bgra: vec![0, 0, 255, 255] }.into());
             i
         };
         st.tray = vec![icon(10, r"c:\apps\chat.exe"), icon(20, r"c:\apps\mail.exe")];
@@ -927,18 +932,53 @@ mod tests {
         assert!(!st.quiet_tray(20, r"c:\apps\mail.exe"));
     }
     #[test]
-    fn a_new_mark_blinks_then_stays_and_fades() {
+    fn a_tray_alert_blinks_until_the_program_is_seen() {
         let mut st = tray_state();
         let t0 = Instant::now();
         assert!(st.alert_tray(10, r"c:\apps\chat.exe", t0));
         let a = st.tray_alert(0).unwrap();
         assert!(a.lit(t0) && !a.lit(t0 + Duration::from_millis(450)) && a.lit(t0 + Duration::from_millis(900)));
-        assert!(a.lit(t0 + TRAY_BLINK) && a.lit(t0 + TRAY_BLINK + Duration::from_millis(450)));
-        assert!(a.alive(t0 + TRAY_ALERT_TTL - Duration::from_millis(1)) && !a.alive(t0 + TRAY_ALERT_TTL));
-        assert_eq!(st.tray_alerts_next(t0), Some(Duration::from_millis(450)));
-        assert_eq!(st.tray_alerts_next(t0 + Duration::from_millis(400)), Some(Duration::from_millis(50)));
-        assert_eq!(st.tray_alerts_next(t0 + TRAY_BLINK), Some(TRAY_ALERT_TTL - TRAY_BLINK));
-        assert_eq!(st.tray_alerts_next(t0 + TRAY_ALERT_TTL), None);
+        assert!(a.lit(t0 + Duration::from_millis(12_000)) && !a.lit(t0 + Duration::from_millis(12_450)));
+        assert_eq!(st.tray_alerts_next(t0, false), None);
+        assert_eq!(st.tray_alerts_next(t0, true), Some(Duration::from_millis(450)));
+        st.cfg.bar.tray_pins.push(st.tray[0].pin_key.clone());
+        assert_eq!(st.tray_alerts_next(t0, false), Some(Duration::from_millis(450)));
+        assert_eq!(st.tray_alerts_next(t0 + Duration::from_millis(400), false), Some(Duration::from_millis(50)));
+        let long = t0 + Duration::from_secs(31 * 60);
+        let step = TRAY_BLINK_STEP.as_millis() as u64;
+        let left = step - long.duration_since(t0).as_millis() as u64 % step;
+        assert_eq!(st.tray_alerts_next(long, false), Some(Duration::from_millis(left)));
+        assert!(st.tray_alert(0).is_some());
+        // 打开同程序的另一个窗口进程时，固定图标也应停止闪烁。
+        assert!(st.quiet_tray(99, r"d:\other\Chat.exe"));
+        assert!(st.tray_alert(0).is_none());
+        assert_eq!(st.tray_alerts_next(long, false), None);
+        // 托盘图标不可见时不再安排闪烁刷新，避免空转。
+        assert!(st.alert_tray(10, r"c:\apps\chat.exe", t0));
+        st.tray[0].image = None;
+        assert_eq!(st.tray_alerts_next(t0, true), None);
+    }
+    #[test]
+    fn tray_alert_ignores_blank_icon_frames() {
+        let mut st = tray_state();
+        let mut icon = st.tray[0].clone();
+        let key = icon.pin_key.clone();
+        let shown = Rc::new(Bitmap::new(1, 1, vec![0, 0, 255, 255]));
+        st.remember_tray_picture(&icon, &shown);
+        icon.image = Some(Pixels { w: 1, h: 1, bgra: vec![0; 4] }.into());
+        st.tray[0] = icon.clone();
+        let blank = Rc::new(Bitmap::new(1, 1, vec![0; 4]));
+        st.remember_tray_picture(&icon, &blank);
+        assert!(Rc::ptr_eq(st.tray_pictures.get(&key).unwrap(), &shown));
+        let t0 = Instant::now();
+        assert!(st.alert_tray(10, r"c:\apps\chat.exe", t0));
+        assert!(Rc::ptr_eq(&st.alert_tray_image(0).unwrap(), &shown));
+        assert!(st.quiet_tray(10, ""));
+        assert!(st.alert_tray_image(0).is_none());
+        let next = Rc::new(Bitmap::new(1, 1, vec![0, 0, 0, 255]));
+        icon.image = Some(Pixels { w: 1, h: 1, bgra: vec![0, 0, 0, 255] }.into());
+        st.remember_tray_picture(&icon, &next);
+        assert!(Rc::ptr_eq(st.tray_pictures.get(&key).unwrap(), &next));
     }
     #[test]
     fn notifications_lead_to_the_program_that_sends_them() {

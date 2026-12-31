@@ -95,7 +95,7 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
-    /// A mark on a tray icon blinks, or goes out.
+    /// 托盘图标的提醒闪烁状态需要切换。
     TrayAlert,
 }
 
@@ -498,6 +498,7 @@ impl App {
             self.refresh(dirty);
         }
         let now = Instant::now();
+        self.schedule_tray_alerts(now);
         let mut next = None::<Instant>;
         for s in &mut self.screens {
             if let Some(t) = s.tick(now) {
@@ -774,11 +775,8 @@ impl App {
             Tick::TrayMenu => self.tray_foreground(true),
             Tick::TrayAlert => {
                 let now = Instant::now();
-                self.st.tray_alerts.retain(|a| a.alive(now));
                 self.dirty |= topic::TRAY;
-                if let Some(d) = self.st.tray_alerts_next(now) {
-                    self.after(Tick::TrayAlert, (d.as_millis() as u64).max(1));
-                }
+                self.schedule_tray_alerts(now);
             }
         }
     }
@@ -1003,15 +1001,39 @@ impl App {
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }
 
-    /// Say that something new came from a program, and keep its tray icon blinking.
+    /// 记录程序的新提醒并启动托盘图标闪烁；若该程序已在前台则清除并跳过。
     fn mark_tray(&mut self, pid: u32, exe: &str) {
-        if self.st.alert_tray(pid, exe, Instant::now()) {
-            self.dirty |= topic::TRAY;
-            let now = Instant::now();
-            if let Some(d) = self.st.tray_alerts_next(now) {
-                self.at(Tick::TrayAlert, now + d);
+        if self.program_is_active(pid, exe) {
+            if self.st.quiet_tray(pid, exe) {
+                self.dirty |= topic::TRAY;
             }
+            return;
         }
+        let now = Instant::now();
+        if self.st.alert_tray(pid, exe, now) {
+            self.dirty |= topic::TRAY;
+            self.schedule_tray_alerts(now);
+        }
+    }
+    /// 安排下一次托盘图标闪烁刷新。
+    fn schedule_tray_alerts(&mut self, now: Instant) {
+        if let Some(d) = self.st.tray_alerts_next(now, self.shows_all_tray()) {
+            self.at(Tick::TrayAlert, now + d);
+        }
+    }
+    /// 是否有打开的面板正在显示全部托盘图标。
+    fn shows_all_tray(&self) -> bool {
+        self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Quick(Quick::Main) | What::Quick(Quick::Tray)))
+    }
+    /// 判断指定程序是否已有窗口位于前台。
+    fn program_is_active(&self, pid: u32, exe: &str) -> bool {
+        let h = wins::root_owner(wins::foreground());
+        if h == 0 || self.screens.iter().any(|s| s.input == h) {
+            return false;
+        }
+        let front_pid = wins::pid(util::hwnd(h));
+        let front_exe = util::process_path(front_pid).unwrap_or_default();
+        same_program(&front_exe, exe) || (pid != 0 && front_pid == pid && (front_exe.is_empty() || exe.is_empty()))
     }
     /// The last notification of a program is gone, so its tray icon stops telling about it.
     pub fn retire_note(&mut self, n: &notify::Note) {
@@ -1486,7 +1508,7 @@ impl App {
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
-            tray::start(self.link.post(Msg::Tray));
+            tray::start(self.link.post(Msg::Tray), self.st.cfg.bar.tray_pins.clone());
         } else if on {
             tray::stop();
             taskbar::give_back(Duration::ZERO);
@@ -2246,15 +2268,22 @@ impl App {
     fn tray(&mut self, e: tray::Event) {
         match e {
             tray::Event::Icons(v) => {
+                let pictures: Vec<Option<Rc<Bitmap>>> = v.iter().map(|t| t.image.as_ref().map(|p| Bitmap::new(p.w, p.h, p.bgra.clone()))).collect();
+                for (t, b) in v.iter().zip(&pictures) {
+                    if let Some(b) = b {
+                        self.st.remember_tray_picture(t, b);
+                    }
+                }
                 let mut icons = self.st.icons.borrow_mut();
                 icons.retain(|k, _| !k.starts_with("tray:"));
-                for (i, t) in v.iter().enumerate() {
-                    let b = t.image.as_ref().map(|p| Bitmap::new(p.w, p.h, p.bgra.clone()));
+                for (i, b) in pictures.into_iter().enumerate() {
                     icons.insert(format!("tray:{i}"), b);
                 }
                 drop(icons);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
+                let now = Instant::now();
+                self.schedule_tray_alerts(now);
             }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();

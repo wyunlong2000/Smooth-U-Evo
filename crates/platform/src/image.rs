@@ -23,6 +23,22 @@ impl Pixels {
     pub fn rgba(&self) -> Vec<u8> {
         self.bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()
     }
+    /// 是否包含可见像素；透明度极低的帧按空白处理。
+    pub fn has_visible_pixels(&self) -> bool {
+        self.bgra.as_chunks::<4>().0.iter().any(|p| p[3] > 12)
+    }
+    /// 将图像等比缩小到长边不超过给定尺寸，用于限制托盘快照体积。
+    pub fn capped(&self, max: u32) -> Pixels {
+        let max = max.max(1);
+        let side = self.w.max(self.h);
+        if side <= max || side == 0 {
+            return self.clone();
+        }
+        let scale = max as f64 / side as f64;
+        let w = ((self.w as f64 * scale).round() as u32).max(1);
+        let h = ((self.h as f64 * scale).round() as u32).max(1);
+        self.shrink(w, h)
+    }
     /// Shrink by averaging; used for colour extraction and blurring.
     pub fn shrink(&self, w: u32, h: u32) -> Pixels {
         let (w, h) = (w.clamp(1, self.w.max(1)), h.clamp(1, self.h.max(1)));
@@ -251,5 +267,23 @@ mod tests {
         p.blur(6);
         assert!(p.bgra.iter().all(|v| *v == 100));
         assert_eq!(p.shrink(4, 4).bgra, vec![100; 64]);
+    }
+    #[test]
+    fn blank_pictures_have_no_visible_pixels() {
+        let mut p = Pixels { w: 2, h: 1, bgra: vec![0; 8] };
+        assert!(!p.has_visible_pixels());
+        p.bgra[3] = 12;
+        assert!(!p.has_visible_pixels());
+        p.bgra[3] = 13;
+        assert!(p.has_visible_pixels());
+    }
+    #[test]
+    fn capping_keeps_the_aspect_ratio() {
+        let p = Pixels { w: 64, h: 32, bgra: vec![255; 64 * 32 * 4] };
+        let small = p.capped(32);
+        assert_eq!((small.w, small.h), (32, 16));
+        assert_eq!(small.bgra.len(), 32 * 16 * 4);
+        let same = small.capped(32);
+        assert_eq!((same.w, same.h), (32, 16));
     }
 }

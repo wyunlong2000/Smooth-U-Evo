@@ -459,6 +459,12 @@ impl<'a, 'p> Ui<'a, 'p> {
             },
         }
     }
+    /// 绘制已加载的应用或文件图标。
+    pub fn picture_bitmap(&self, b: &Rc<Bitmap>, r: Rect) {
+        if self.p.sees(r) {
+            icon(self.p, &self.c, b, r, 1.0);
+        }
+    }
     /// Who a notification is from: their picture with the app in the corner, or just the app.
     pub fn sender(&self, n: &smooth_platform::notify::Note, r: Rect) {
         let app = if n.aumid.is_empty() { IconRef::Glyph(g::BELL) } else { IconRef::App(self.st.sender(n)) };

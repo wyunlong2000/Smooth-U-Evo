@@ -118,9 +118,12 @@ fn main() {
             "pause" => wait(4000),
             "tray" => {
                 let (tx, rx) = std::sync::mpsc::channel();
-                tray::start(std::sync::Arc::new(move |e| {
-                    let _ = tx.send(e);
-                }));
+                tray::start(
+                    std::sync::Arc::new(move |e| {
+                        let _ = tx.send(e);
+                    }),
+                    vec![],
+                );
                 wait(3000);
                 tray::stop();
                 let last = rx.try_iter().filter_map(|e| if let tray::Event::Icons(v) = e { Some(v) } else { None }).last().unwrap_or_default();

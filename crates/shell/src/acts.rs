@@ -535,12 +535,9 @@ impl App {
         }
         self.dirty |= topic::NOTES;
     }
+    /// 将点击事件转发给托盘图标所属程序；对应软件窗口打开后再停止闪烁提醒。
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         let Some(t) = self.st.tray.get(i).cloned() else { return };
-        // The user has seen what the icon had to tell.
-        if self.st.quiet_tray(t.pid, &t.exe) {
-            self.dirty |= topic::TRAY;
-        }
         // Keyboard users can have their pointer on an entirely different monitor.
         if let Some(screen) = self.screen(at.monitor) {
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
