@@ -311,11 +311,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island, mini: bool) {
                 }
             };
             let small = &st.cfg.compact;
+            let town = st.cfg.weather.town.as_ref().map(|t| t.name.trim()).filter(|name| !name.is_empty());
             if let Some(w) = st.weather.as_ref().filter(|_| !mini) {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                let temp = degrees(st, w.temp);
+                let detail = town.map_or_else(|| temp.clone(), |name| format!("{name} · {temp}"));
+                chunk(f, tr("Weather"), detail, Act::Toggle(What::Weather), &mut |f| {
+                    if let Some(name) = town {
+                        f.text(name, 12.5, 400, c.dim);
+                        f.gap(6.0);
+                        f.text("•", 14.0, 600, c.dim);
+                        f.gap(6.0);
+                    }
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    f.text(&temp, 13.0, 600, c.text);
                 });
             }
             let status = !mini || small.status;
@@ -575,20 +584,20 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {
-                    16.0
+                    18.0
                 } else if t.windows.len() > 1 {
-                    9.0
+                    10.0
                 } else {
-                    4.0
+                    6.0
                 };
                 let col = if alert {
                     c.warn
                 } else if on {
                     c.accent
                 } else {
-                    c.faint
+                    c.dim
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 7.0, w, 4.0), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }

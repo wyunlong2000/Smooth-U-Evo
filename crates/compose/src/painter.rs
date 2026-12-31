@@ -37,10 +37,21 @@ pub struct TextStyle {
 
 type Key = (u32, u16, Align, bool, bool);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct LayoutKey {
+    size: u32,
+    weight: u16,
+    align: Align,
+    wrap: bool,
+    width: u32,
+    height: u32,
+}
+
 /// Fonts; the same for every device.
 pub struct Shared {
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
+    layouts: RefCell<Layouts>,
     family: RefCell<(HSTRING, HSTRING)>,
     /// The language of the texts. It decides which typeface stands in for signs that the chosen one does not have.
     locale: RefCell<HSTRING>,
@@ -52,8 +63,9 @@ pub struct Shared {
     cut: RefCell<Option<std::collections::BTreeSet<String>>>,
 }
 
-/// The size of a line of text, by its text, size and weight.
-type Widths = HashMap<(String, u32, u16), (f32, f32)>;
+/// 文本尺寸缓存按字号和字重分组，命中时不需要分配字符串。
+type Widths = HashMap<(u32, u16), HashMap<String, (f32, f32)>>;
+type Layouts = HashMap<LayoutKey, HashMap<String, IDWriteTextLayout>>;
 
 impl Shared {
     pub(crate) fn new(factory: &ID2D1Factory1) -> Result<Self> {
@@ -66,6 +78,7 @@ impl Shared {
                 dwrite,
                 tabular,
                 widths: Default::default(),
+                layouts: Default::default(),
                 cut: Default::default(),
                 formats: Default::default(),
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
@@ -80,6 +93,7 @@ impl Shared {
         *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
+        self.layouts.borrow_mut().clear();
     }
     /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
     pub fn cut(&self) -> Vec<String> {
@@ -91,6 +105,7 @@ impl Shared {
             *self.locale.borrow_mut() = tag.into();
             self.formats.borrow_mut().clear();
             self.widths.borrow_mut().clear();
+            self.layouts.borrow_mut().clear();
         }
     }
     pub fn has_family(&self, name: &str) -> bool {
@@ -130,29 +145,48 @@ impl Shared {
             Ok(f)
         }
     }
-    fn layout(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> Result<IDWriteTextLayout> {
+    /// 取得可复用的文本布局；相同文本与排版参数直接复用缓存。
+    fn layout_cached(&self, text: &str, size: f32, weight: u16, align: Align, wrap: bool, area: (f32, f32)) -> Result<IDWriteTextLayout> {
+        let key = LayoutKey { size: (size * 100.0) as u32, weight, align, wrap, width: area.0.to_bits(), height: area.1.to_bits() };
+        if let Some(l) = self.layouts.borrow().get(&key).and_then(|m| m.get(text)).cloned() {
+            return Ok(l);
+        }
+        let f = self.format(size, weight, align, wrap, false)?;
+        let utf: Vec<u16> = text.encode_utf16().collect();
         unsafe {
-            let f = self.format(size, weight, Align::Left, wrap.is_some(), false)?;
-            let l = self.dwrite.CreateTextLayout(&text.encode_utf16().collect::<Vec<_>>(), &f, wrap.unwrap_or(1e5), 1e5)?;
+            let l = self.dwrite.CreateTextLayout(&utf, &f, area.0, area.1)?;
             l.SetTypography(&self.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: u32::MAX })?;
+            let mut cache = self.layouts.borrow_mut();
+            let count: usize = cache.values().map(HashMap::len).sum();
+            if count >= 1024 {
+                cache.clear();
+            }
+            cache.entry(key).or_default().insert(text.to_string(), l.clone());
             Ok(l)
         }
     }
+    fn layout(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> Result<IDWriteTextLayout> {
+        self.layout_cached(text, size, weight, Align::Left, wrap.is_some(), (wrap.unwrap_or(1e5), 1e5))
+    }
     /// Width and height of one line, or of a wrapped paragraph.
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
-        let key = (text.to_string(), (size * 100.0) as u32, weight);
-        if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
-            return *m;
+        let style = ((size * 100.0) as u32, weight);
+        if wrap.is_none() {
+            let widths = self.widths.borrow();
+            if let Some(m) = widths.get(&style).and_then(|m| m.get(text)) {
+                return *m;
+            }
         }
         let mut m = DWRITE_TEXT_METRICS::default();
         let Ok(()) = self.layout(text, size, weight, wrap).and_then(|l| unsafe { l.GetMetrics(&mut m) }) else { return (0.0, 0.0) };
         let out = (m.widthIncludingTrailingWhitespace, m.height);
         if wrap.is_none() {
-            let mut w = self.widths.borrow_mut();
-            if w.len() > 2000 {
-                w.clear();
+            let mut widths = self.widths.borrow_mut();
+            let bucket = widths.entry(style).or_default();
+            if bucket.len() >= 512 {
+                bucket.clear();
             }
-            w.insert(key, out);
+            bucket.insert(text.to_string(), out);
         }
         out
     }
@@ -423,10 +457,7 @@ impl<'a> Painter<'a> {
         let Some(b) = self.brush(t.color) else { return };
         unsafe {
             let sh = &self.gfx.shared;
-            let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, false) else { return };
-            let utf: Vec<u16> = s.encode_utf16().collect();
-            let Ok(l) = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h) else { return };
-            let _ = l.SetTypography(&sh.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: utf.len() as u32 });
+            let Ok(l) = sh.layout_cached(s, t.size, t.weight, t.align, t.wrap, (a.w, a.h)) else { return };
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }

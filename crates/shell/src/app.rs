@@ -1355,6 +1355,20 @@ impl App {
         smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(smooth_core::i18n::tag());
+        self.motion = Motion {
+            style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
+            speed: match cfg.look.speed {
+                MotionSpeed::Relaxed => Speed::Relaxed,
+                MotionSpeed::Normal => Speed::Normal,
+                MotionSpeed::Snappy => Speed::Snappy,
+            },
+            reduced: !sys.animations,
+        };
+        self.update_palette();
+    }
+    /// 按当前主题与强调色重新生成玻璃调色板。
+    pub(crate) fn update_palette(&mut self) {
+        let (cfg, sys) = (&self.st.cfg, self.st.look);
         let dark = match cfg.look.theme {
             Theme::Dark => true,
             Theme::Light => false,
@@ -1365,15 +1379,6 @@ impl App {
             c => Color::parse(c),
         };
         let accent = accent.unwrap_or(self.st.accent);
-        self.motion = Motion {
-            style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
-            speed: match cfg.look.speed {
-                MotionSpeed::Relaxed => Speed::Relaxed,
-                MotionSpeed::Normal => Speed::Normal,
-                MotionSpeed::Snappy => Speed::Snappy,
-            },
-            reduced: !sys.animations,
-        };
         let palette = match cfg.look.glass {
             Glass::Liquid => Palette::liquid,
             _ if self.st.solid() => Palette::plain,
@@ -1634,7 +1639,7 @@ impl App {
         let mut covered: Vec<isize> = vec![];
         let mut maxed: Vec<isize> = vec![];
         self.reached.clear();
-        for w in &self.st.wins {
+        for w in self.st.wins.iter().filter(|w| !w.minimized) {
             if let Some(id) = wins::maximized(w.hwnd) {
                 if !maxed.contains(&id) {
                     maxed.push(id);
@@ -2452,7 +2457,7 @@ impl App {
             return;
         }
         self.unsaved.config = true;
-        self.after(Tick::Save, 400);
+        self.later(Tick::Save, 400);
         // Lens-only edits don't affect fonts, layout or the palette. Coalesce
         // the expensive rebuild until the knob stops moving. Paint the
         // settings slider immediately without repainting every island.

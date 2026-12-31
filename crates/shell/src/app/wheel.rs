@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    pub(super) fn glide(&mut self) {
+    pub(crate) fn glide(&mut self) {
         if self.st.cfg.scroll.on && !self.run.hands_off && !self.game {
             scroll::start(&self.st.cfg.scroll);
         } else {

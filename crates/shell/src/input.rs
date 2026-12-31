@@ -623,30 +623,120 @@ impl App {
                 let _ = self.to.light.send(smooth_platform::power::Cmd::Set(*m, v));
                 self.dirty |= topic::SOUND;
             }
-            Slide::ShadowX | Slide::ShadowY => self.set(|c| {
+            Slide::ShadowX | Slide::ShadowY => {
                 let d = ((v * 2.0 - 1.0) * smooth_core::config::BarShadow::RANGE as f32).round() as i16;
-                if matches!(s, Slide::ShadowX) {
-                    c.bar.shadow.x = d;
-                } else {
-                    c.bar.shadow.y = d;
+                let is_x = matches!(s, Slide::ShadowX);
+                self.set_live(topic::SETTINGS, |c| {
+                    let before = c.bar.shadow;
+                    if is_x {
+                        c.bar.shadow.x = d;
+                    } else {
+                        c.bar.shadow.y = d;
+                    }
+                    c.bar.shadow != before
+                });
+            }
+            Slide::ShadowOpacity => {
+                let opacity = (v * 100.0).round() as u8;
+                self.set_live(topic::SETTINGS, |c| {
+                    let before = c.bar.shadow.opacity;
+                    c.bar.shadow.opacity = opacity;
+                    c.bar.shadow.opacity != before
+                });
+            }
+            Slide::HideDelay => {
+                let ms = (v * 60.0).round() as u16 * 50;
+                self.set_live(topic::SETTINGS, |c| {
+                    let before = c.bar.hide_delay_ms;
+                    c.bar.hide_delay_ms = ms;
+                    c.bar.hide_delay_ms != before
+                });
+            }
+            Slide::CompactInset => {
+                let inset = (v * 50.0).round() as u8;
+                self.set_live(topic::SETTINGS, |c| {
+                    let before = c.compact.inset;
+                    c.compact.inset = inset;
+                    c.compact.inset != before
+                });
+            }
+            Slide::Compact => {
+                let position = (v * 100.0).round() as u8;
+                self.set_live(topic::SETTINGS, |c| {
+                    let before = c.compact.position;
+                    c.compact.position = position;
+                    c.compact.position != before
+                });
+            }
+            Slide::Tint => self.set_tint(v),
+            Slide::Knob(k) => {
+                let knob = *k;
+                let changed = self.set_live(topic::VIEW, |c| {
+                    let before = knob.place(&c.look);
+                    knob.turn(c, v);
+                    knob.place(&c.look) != before
+                });
+                if changed {
+                    self.later(Tick::Restyle, 70);
                 }
-            }),
-            Slide::ShadowOpacity => self.set(|c| c.bar.shadow.opacity = (v * 100.0).round() as u8),
-            Slide::HideDelay => self.set(|c| c.bar.hide_delay_ms = (v * 60.0).round() as u16 * 50),
-            Slide::CompactInset => self.set(|c| c.compact.inset = (v * 50.0).round() as u8),
-            Slide::Compact => self.set(|c| c.compact.position = (v * 100.0).round() as u8),
-            Slide::Tint => self.set(|c| c.look.tint = smooth_core::config::Look::THICKEST * v),
-            Slide::Knob(k) => self.set(|c| k.turn(c, v)),
+            }
             Slide::Wheel(d) => {
                 let app = self.st.program.clone();
-                self.set(|c| c.scroll.change(app.as_deref(), |f| d.turn(f, v)));
+                let changed = self.set_live(topic::SETTINGS, |c| {
+                    let before = c.scroll.feel_of(app.as_deref()).clone();
+                    c.scroll.change(app.as_deref(), |f| d.turn(f, v));
+                    c.scroll.repair();
+                    c.scroll.feel_of(app.as_deref()) != &before
+                });
+                if changed {
+                    self.glide();
+                }
             }
-            Slide::Position(island, initial) => self.set(|c| {
-                c.bar.positions.clone_from(initial);
-                c.bar.position_island(*island, (v * 100.0).round() as u8);
-            }),
-            Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
+            Slide::Position(island, initial) => {
+                let island = *island;
+                self.set_live(topic::SETTINGS, |c| {
+                    let before = c.bar.positions.clone();
+                    c.bar.positions.clone_from(initial);
+                    c.bar.position_island(island, (v * 100.0).round() as u8);
+                    c.repair();
+                    c.bar.positions != before
+                });
+            }
+            Slide::IconSize => {
+                let size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round();
+                self.set_live(topic::SETTINGS | topic::APPS, |c| {
+                    let before = c.bar.icon_size;
+                    c.bar.icon_size = size;
+                    c.bar.icon_size != before
+                });
+            }
         }
+    }
+
+    /// 修改只需要刷新设置面板和布局的配置，避免整页重绘与样式重建。
+    /// 调用方按字段处理边界或修复，不在这里重复执行完整配置修复。
+    fn set_live(&mut self, dirty: u32, f: impl FnOnce(&mut smooth_core::config::Config) -> bool) -> bool {
+        if !f(&mut self.st.cfg) {
+            return false;
+        }
+        self.unsaved.config = true;
+        self.later(Tick::Save, 400);
+        self.dirty |= dirty;
+        true
+    }
+
+    /// 更新玻璃色调，拖动时只重绘设置面板，停止后合并执行完整样式重建。
+    fn set_tint(&mut self, v: f32) {
+        let tint = smooth_core::config::Look::THICKEST * v;
+        if self.st.cfg.look.tint == tint {
+            return;
+        }
+        self.st.cfg.look.tint = tint;
+        self.unsaved.config = true;
+        self.later(Tick::Save, 400);
+        self.update_palette();
+        self.dirty |= topic::SETTINGS;
+        self.later(Tick::Restyle, 25);
     }
 
     fn drag_app(&mut self, n: usize, x: f32) {

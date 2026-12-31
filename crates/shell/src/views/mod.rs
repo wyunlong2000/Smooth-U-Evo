@@ -50,6 +50,8 @@ pub mod topic {
     pub const PLAYERS: u32 = 1 << 26;
     pub const TURN: u32 = 1 << 28;
     pub const CHARGE: u32 = 1 << 27;
+    /// 设置面板自身的即时反馈，不影响其他视图。
+    pub const SETTINGS: u32 = 1 << 29;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -111,8 +113,9 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(Menu::Keyboard) => VIEW | LANGUAGE,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(Page::Bar) => ARRANGE | VIEW | EDIT | ICONS | UPDATE,
-        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
+        What::Settings(Page::Bar) => ARRANGE | VIEW | EDIT | ICONS | UPDATE | SETTINGS,
+        What::Settings(_) => VIEW | EDIT | ICONS | UPDATE | SETTINGS,
+        What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }
 
