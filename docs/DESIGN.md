@@ -160,7 +160,8 @@ somebody else's business: a program that sets the volume by itself, or the brigh
 `core/switcher.rs` tracks application windows in most-recently-used order. Foreground changes move the active task window to the front;
 owned dialogs map to their task window, and tool windows and the desktop are left out. Enumeration adds only windows without history.
 The list is reconciled against live windows and process IDs, so closed windows disappear and a recycled handle does not inherit an old position.
-Each Alt+Tab cycle takes a snapshot, keeping its order stable until Alt is released.
+Each Alt+Tab cycle takes a snapshot, keeping its order stable until Alt is released. The switcher selection follows only the keyboard;
+pointing at a tile lights it up, and a click activates the tile it was pressed on.
 
 ## Handing on the keyboard
 

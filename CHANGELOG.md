@@ -1,5 +1,17 @@
 # Smooth-U-Evo 更新日志
 
+## 1.4.1
+
+### 窗口切换
+
+- Alt+Tab 切换器中的鼠标悬停不再移动选择框，选择框只跟随键盘操作（Tab、Shift+Tab、方向键和数字键）；悬停的窗口卡片会显示淡高亮，点击任意卡片直接打开该窗口。
+
+### 下载与更新
+
+Windows 11 x64 用户可下载 Smooth-U-Evo-x64.zip 解压运行，或直接下载 Smooth-U-Evo.exe。手动更新时请先退出程序，再替换可执行文件；现有设置和个人数据保留在 %LOCALAPPDATA%\Smooth-U-Evo。
+
+感谢 Walifun/Smooth-U、basarersek/smooth 和原项目 fursonek/smooth 的贡献者。项目整体采用 GPL-3.0-only，motion、shapes、compose 保留 MIT 或 Apache-2.0 许可。
+
 ## 1.4.0
 
 ### 托盘与提醒
