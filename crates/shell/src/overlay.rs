@@ -289,6 +289,11 @@ impl Overlay {
             0.55 * soft
         }
     }
+    /// 将状态栏阴影配置应用到指定玻璃表面，使 Dock 与悬浮框使用同一套阴影参数。
+    fn apply_bar_shadow(&self, st: &State, glass: &Glass) -> Result<()> {
+        let shadow = st.cfg.bar.shadow;
+        glass.set_shadow((shadow.x as f32 * self.scale).round(), (shadow.y as f32 * self.scale).round(), shadow.opacity as f32 / 100.0)
+    }
     /// Pixels of the window as units of the interface.
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
         (x as f32 / self.scale, y as f32 / self.scale)
@@ -426,10 +431,9 @@ impl Overlay {
             }
             self.dock = Some((glass, c));
         }
-        let shadow = st.cfg.bar.shadow;
         if let Some((glass, _)) = &self.dock {
             glass.move_to(Shape { rect: r, radius: 0.0 }, None)?;
-            glass.set_shadow((shadow.x as f32 * k).round(), (shadow.y as f32 * k).round(), shadow.opacity as f32 / 100.0)?;
+            self.apply_bar_shadow(st, glass)?;
         }
         Ok(())
     }
@@ -542,14 +546,6 @@ impl Overlay {
                 }
             }
         }
-        let shadow = st.cfg.bar.shadow;
-        for (_, s) in &self.bar {
-            if matches!(s.what, What::Island(_) | What::Compact) {
-                s.glass.set_shadow((shadow.x as f32 * self.scale).round(), (shadow.y as f32 * self.scale).round(), shadow.opacity as f32 / 100.0)?;
-            } else {
-                s.glass.set_shadow(0.0, (self.style.shadow_reach * 0.18).round(), 1.0)?;
-            }
-        }
         for (i, s) in old {
             s.glass.pop_out(motion.popover(), motion.retreat())?;
             let c = self.carriers.iter().position(|c| c.0 == i).map(|k| self.carriers.remove(k).1);
@@ -641,6 +637,12 @@ impl Overlay {
             }
         }
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
+        for (_, s) in &self.bar {
+            self.apply_bar_shadow(st, &s.glass)?;
+        }
+        for s in [&self.pop, &self.sheet, &self.menu, &self.tip, &self.cargo].into_iter().flatten() {
+            self.apply_bar_shadow(st, &s.glass)?;
+        }
         self.mask(st);
         Ok(())
     }
