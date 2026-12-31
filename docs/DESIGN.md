@@ -50,6 +50,8 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+The configured bar shadow offsets and opacity are applied to every bar surface, the full-width dock, expanded panels, menus, tips and dragged previews.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
@@ -68,6 +70,8 @@ Three things move on layers of their own, so that they never have to know about 
   and hops.
 - The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.
 
+All bar islands, including the apps island, rise by three interface units while the pointer is over them and settle when it leaves. Reduced-motion mode skips the lift.
+
 To put a moving value somewhere *at once*, start an animation of a millisecond (`glass::put`). Stopping the old one and setting the value looks right
 and is wrong now and then: the compositor skips a value it believes to be there already, and does not know where an animation has left it.
 For the same reason a spring from a value to the same value is not started at all.
@@ -82,6 +86,9 @@ testing, keyboard focus, hover frames and screen readers. There is no tree of wi
 
 Everything that changes has a topic (a bit). A message sets bits, and a surface repaints if it cares about one of them. Long lists are
 painted in strips, only near what is visible.
+
+Measured widths and DirectWrite text layouts are cached by text and style. A settings-only change marks the settings view without repainting
+unrelated surfaces, and dragging a slider combines expensive restyles and disk writes after the local preview updates.
 
 Direct2D draws into composition surfaces. Device creation tries the default hardware adapter, then WARP, Windows' software
 rasteriser, if hardware creation fails. The compositor handles blur, springs and blending. The device can be lost at any time,
@@ -126,8 +133,10 @@ Four things learned the hard way:
 
 Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
 
-Input profiles and IME modes are read on the language worker. A failed mode read preserves the last valid value until four
-consecutive reads fail. A known result resets that count. The status bar reserves
+Input profiles and IME modes are read on the language worker. The active TSF profile is queried on a short-lived STA thread because
+TSF profile state is thread-bound; this follows Win+Space and selects distinct badges for Microsoft Pinyin, Microsoft Wubi and
+third-party input methods. A failed mode read preserves the last valid value until four consecutive reads fail. A known result resets
+that count. The status bar reserves
 the mode label's width while it is unavailable, so the clock and nearby content stay in place.
 
 ## Keys
@@ -241,6 +250,16 @@ and matched by window and process ID. On existing tray timer ticks, the host pos
 of retries, stopping when the icon registers, the process exits, or the retry budget runs out. An empty tooltip falls back to the installed
 app name. Recovery does not add a polling loop.
 
+A bounded snapshot in `tray-icons.json` stores visible third-party tray icons with their window, process start time, window class,
+callback and a capped 32-pixel image. On startup, a missing icon becomes a clickable proxy only while the original window and process
+identity still match; a live registration replaces its proxy. Pinned icons also fall back to Windows' `NotifyIconSettings` history when
+the snapshot is missing.
+
+The chevron at the end of the tray island opens `What::Tray`, and Win+B focuses the same panel. The first page lays out every
+background icon, while `What::TrayPins` shows the pin switches in the same floating surface. Alerts are timed independently for each
+program with a 450 ms step. A cached visible bitmap keeps blank animation frames from hiding an alerting icon, and activating the
+program clears its alert. While a panel that shows all tray icons is open, alert timers include unpinned icons too.
+
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
@@ -307,6 +326,7 @@ In `%LOCALAPPDATA%\Smooth-U-Evo` (or the folder in `SMOOTH_HOME`):
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
+| `tray-icons.json` | bounded snapshot of visible third-party tray icons |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
@@ -315,7 +335,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 ## Trying things
 
 - `smooth --render <view> out.png [light] [locale] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `tray-panel`, `tray-panel-pins`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

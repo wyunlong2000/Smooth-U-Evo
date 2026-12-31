@@ -4,9 +4,11 @@ See the [changelog](../CHANGELOG.md) for release notes.
 
 ## Appearance and tray
 
-Icon magnification can grow only the icon under the pointer, or neighbouring icons too. The Full-width dock appears while a window is maximised and keeps its islands vertically centred at either screen edge. Its empty space opens the bar menu on a right click. Tray icons show a mark for programs with new notifications or attention. The About page links to this project's GitHub repository.
+Icon magnification can grow only the icon under the pointer, or neighbouring icons too. The Full-width dock appears while a window is maximised and keeps its islands vertically centred at either screen edge. Its empty space opens the bar menu on a right click. The weather item in the full status bar shows the configured town before the weather glyph and temperature, and running-app indicators are wider and easier to see. The About page links to this project's GitHub repository.
 
-When an Electron app registers its tray icon before Smooth-U-Evo starts, the program requests the missing icon again a limited number of times and keeps its tray entry visible. Alt+Tab orders app windows by recent use and keeps that order stable while Alt is held.
+All bar islands, including the Apps island, rise while hovered and settle after the pointer leaves. Programs with new notifications or attention make their tray icon blink independently until the program is opened to the foreground; blank animation frames do not hide the icon.
+
+The chevron at the end of the tray island opens a floating panel of every background icon, with a Pin icons view for choosing which stay on the bar. Win+B and the overflow count open the same panel, and alerts keep blinking while it is shown. Tray icons use saved snapshots and Windows notification-area history to restore still-valid pinned entries. When an Electron app registers its tray icon before Smooth-U-Evo starts, the program requests the missing icon again a limited number of times and keeps its tray entry visible. Alt+Tab orders app windows by recent use and keeps that order stable while Alt is held.
 
 Clicking the bar outside an open panel closes it, while clicks inside the panel, menus, centered windows and hover panels keep their existing behaviour.
 
@@ -18,9 +20,11 @@ Choose Liquid under Appearance to reveal Glass resolution. The default 25% scale
 
 Brightness and volume sliders in Quick settings show the percentage directly on the track and switch text colour across the fill edge, with no separate background badge.
 
+Shadow offsets and opacity apply to the full and compact bar, the full-width dock, expanded panels, menus, tips and dragged previews. Settings sliders refresh their local view while dragging and combine expensive repaint, style rebuild and save work. Text measurement and DirectWrite text layouts are cached by text and style.
+
 ## Date and keyboard
 
-Under Settings → General → Date, choose the weekday, DD/MM/YY, MM/DD/YY or YYYY/MM/DD format. The date and time share a text baseline. Click the language badge beside the clock to select a keyboard, or the input mode to toggle it when supported. The last valid mode stays visible while the foreground app is briefly busy; a sustained failure clears it.
+Under Settings → General → Date, choose the weekday, DD/MM/YY, MM/DD/YY or YYYY/MM/DD format. The date and time share a text baseline. Click the language badge beside the clock to select a keyboard, or the input mode to toggle it when supported. The active TSF profile is read for every refresh, so Win+Space changes update the badge. Microsoft Pinyin uses 拼, Microsoft Wubi uses 五, and third-party input methods use the first letter or character of their name, such as 豆 for Doubao or 搜 for Sogou. The last valid mode stays visible while the foreground app is briefly busy; a sustained failure clears it.
 
 ## Home calendar and wheel
 
