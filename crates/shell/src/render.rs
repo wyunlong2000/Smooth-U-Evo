@@ -609,6 +609,28 @@ fn the_tray_panel_shows_every_background_icon() -> Result<()> {
 }
 
 #[test]
+fn the_tray_chevron_is_a_sprite_that_can_turn() -> Result<()> {
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue =
+        unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+    let gfx = Gfx::new()?;
+    let mut st = demo(false, None, None);
+    let mut icon = os::tray::Icon::default();
+    icon.pin_key = "app:t:0".into();
+    icon.image = Some(Arc::new(Pixels { w: 1, h: 1, bgra: vec![255; 4] }));
+    st.tray.push(icon);
+    st.cfg.bar.toggle_tray_pin("app:t:0");
+    let ctx = Ctx { flat: false, apps: 10, monitor: 1, w: 1920., h: 1080. };
+    let what = What::Island(Island::Tray);
+    let (w, h) = views::size(&st, &gfx.shared, ctx, &what);
+    gfx.offscreen(640, 900, 1., |p| {
+        let out = view(p, &st, ctx, &what, rect(0., 0., w, h));
+        assert!(out.sprites.iter().any(|s| s.key == TRAY_ARROW && matches!(s.draw, Drawn::Glyph(..))), "the chevron is drawn as a sprite so it can turn");
+    })?;
+    Ok(())
+}
+
+#[test]
 fn home_wheel_only_works_over_the_list_and_calendar() -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     let _queue =
